@@ -101,7 +101,7 @@ function useTileHeight(): number {
   return h;
 }
 
-interface TitlePreviewCardProps {
+export interface TitlePreviewCardProps {
   item: ContentItem;
   onNavigate: (item: ContentItem) => void;
   progress?: number;

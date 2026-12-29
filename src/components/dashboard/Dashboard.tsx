@@ -69,10 +69,11 @@ function onlyRequestable(items: SuggestionItem[], canRequest: boolean): Suggesti
 function FullDashboard() {
   const { t, language } = useI18n();
   const { data, loading: dataLoading, error } = useDashboardData();
-  const { activeDownloads, loading: downloadsLoading } = useActiveDownloads();
+  const { activeDownloads } = useActiveDownloads();
   const { resumeWatching, rewatchWatching } = useResumeWatching();
   const { recentDownloads } = useLibraryBrowse('all');
-  const loading = dataLoading && downloadsLoading;
+  // L'accueil s'affiche dès les données catalogue ; les téléchargements actifs se rajoutent ensuite.
+  const loading = dataLoading;
   // « Sorties récentes au cinéma » (now_playing) a quitté l'accueil : rangée affichée sur /demandes.
   const highlights = useTmdbHighlights(['trending_movie', 'trending_tv', 'on_the_air']);
   const titles = useMemo(() => highlightTitles(language), [language]);

@@ -12,7 +12,7 @@ export function useActiveDownloads() {
     if (!isTorrentModuleAvailable()) {
       setActiveItems([]);
       setLoading(false);
-      return;
+      return 0;
     }
     try {
       const torrents = await clientApi.listTorrentsEnriched();
@@ -44,17 +44,29 @@ export function useActiveDownloads() {
       });
 
       setActiveItems(items);
+      return items.length;
     } catch (e) {
       console.error('Failed to fetch active downloads:', e);
+      return 0;
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadActiveTorrents();
-    const interval = setInterval(loadActiveTorrents, 5000);
-    return () => clearInterval(interval);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = async () => {
+      const activeCount = await loadActiveTorrents();
+      if (cancelled) return;
+      // Au repos, interroger moins souvent : l'accueil TV n'a pas besoin d'un poll à 5 s.
+      timer = setTimeout(tick, activeCount > 0 ? 5000 : 20000);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [loadActiveTorrents]);
 
   return { activeDownloads: activeItems, loading };

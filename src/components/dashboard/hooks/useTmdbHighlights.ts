@@ -66,7 +66,28 @@ async function fetchPage(list: HighlightList, lang: string, region: string, page
   }
 }
 
-async function loadList(list: HighlightList, lang: string, region: string): Promise<SuggestionItem[]> {
+function mergeHighlightPages(list: HighlightList, pages: RawTmdbItem[][]): SuggestionItem[] {
+  const seen = new Set<string>();
+  const items: SuggestionItem[] = [];
+  const now = Date.now();
+  for (const raw of pages.flat()) {
+    if (!keepHighlight(list, raw, now)) continue;
+    const item = tmdbToSuggestion(list, raw);
+    if (!item) continue;
+    const k = `${item.type}:${item.tmdbId}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    items.push(item);
+  }
+  return items;
+}
+
+async function loadList(
+  list: HighlightList,
+  lang: string,
+  region: string,
+  onPartial?: (items: SuggestionItem[]) => void,
+): Promise<SuggestionItem[]> {
   const key = `${list}:${lang}:${region}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.items;
@@ -74,18 +95,13 @@ async function loadList(list: HighlightList, lang: string, region: string): Prom
   if (pending) return pending;
   const p = (async () => {
     const pageNums = PAGES_BY_LIST[list] ?? PAGES;
-    const pages = await Promise.all(pageNums.map((page) => fetchPage(list, lang, region, page)));
-    const seen = new Set<string>();
-    const items: SuggestionItem[] = [];
-    const now = Date.now();
-    for (const raw of pages.flat()) {
-      if (!keepHighlight(list, raw, now)) continue;
-      const item = tmdbToSuggestion(list, raw);
-      if (!item) continue;
-      const k = `${item.type}:${item.tmdbId}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      items.push(item);
+    // Première page tout de suite : la rangée peut s'afficher avant les pages de filtrage.
+    const first = await fetchPage(list, lang, region, pageNums[0] ?? 1);
+    let items = mergeHighlightPages(list, [first]);
+    if (items.length > 0) onPartial?.(items);
+    if (pageNums.length > 1) {
+      const rest = await Promise.all(pageNums.slice(1).map((page) => fetchPage(list, lang, region, page)));
+      items = mergeHighlightPages(list, [first, ...rest]);
     }
     if (items.length > 0) cache.set(key, { at: Date.now(), items });
     return items;
@@ -127,7 +143,14 @@ export function useTmdbHighlights(lists: HighlightList[]): Partial<Record<Highli
   useEffect(() => {
     let cancelled = false;
     const wanted = listsKey.split(',').filter(Boolean) as HighlightList[];
-    Promise.all(wanted.map(async (l) => [l, await loadList(l, lang, region)] as const))
+    Promise.all(
+      wanted.map(async (l) => {
+        const items = await loadList(l, lang, region, (partial) => {
+          if (!cancelled) setByList((prev) => ({ ...prev, [l]: partial }));
+        });
+        return [l, items] as const;
+      }),
+    )
       .then((entries) => {
         if (!cancelled) setByList(Object.fromEntries(entries));
       })
