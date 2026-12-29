@@ -13,10 +13,10 @@ import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
     <script is:inline>
       try {
         if (sessionStorage.getItem('popcorn_webos_returning') !== '1') {
-          window.location.replace('/films');
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/films'));
         }
       } catch (e) {
-        window.location.replace('/films');
+        (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/films'));
       }
     </script>
   </body>

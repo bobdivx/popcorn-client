@@ -22,6 +22,8 @@ function clientPage(mode: ClientMode): string {
     <p id="path"></p>
     <a id="to-settings" href="/settings">settings</a>
     <a id="to-other" href="/other">other</a>
+    <a id="to-register" href="/register">register</a>
+    <a id="to-disclaimer" href="/disclaimer">disclaimer</a>
     <button id="spa">spa</button>
     <button id="replace-here">replace</button>
     <button id="return">return</button>
@@ -34,6 +36,7 @@ function clientPage(mode: ClientMode): string {
         document.getElementById('path').textContent = location.pathname;
       };
       document.getElementById('replace-here').onclick = function () {
+        if (window.__popcornMarkHistoryReplace) window.__popcornMarkHistoryReplace();
         location.replace('/replaced');
       };
       document.getElementById('return').onclick = function () {
@@ -236,6 +239,25 @@ test('après Retour puis location.replace, le saut ne dépasse pas le lanceur', 
     expect(page.url().startsWith('file:')).toBe(true);
     await page.waitForTimeout(1000);
     expect(page.url().startsWith('file:')).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+test('après Retour puis une nouvelle page, Retour revient à la page précédente', async ({ page }) => {
+  const client = await startClient('redirect');
+  try {
+    await openConfiguredLauncher(page, client.origin);
+    await waitForClient(page, '/login');
+    await page.locator('#to-register').click();
+    await waitForClient(page, '/register');
+    await page.goBack();
+    await waitForClient(page, '/login');
+    await page.locator('#to-disclaimer').click();
+    await waitForClient(page, '/disclaimer');
+    await page.locator('#tv-back').click();
+    await waitForClient(page, '/login');
+    expect(page.url().startsWith('http://127.0.0.1:')).toBe(true);
   } finally {
     await client.close();
   }

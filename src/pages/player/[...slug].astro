@@ -36,12 +36,12 @@ import { WEBOS_HISTORY_SCRIPT_SRC } from '../../lib/webos/history-script-src';
             id = params.get('contentId') || params.get('id') || params.get('slug');
           }
           if (id) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(id));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(id)));
             return;
           }
-          window.location.replace('/dashboard');
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/dashboard'));
         } catch (e) {
-          window.location.replace('/dashboard');
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/dashboard'));
         }
       })();
     </script>

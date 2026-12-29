@@ -3,6 +3,7 @@ import preact from '@astrojs/preact';
 import tailwind from '@astrojs/tailwind';
 import { serveJsonVersion } from './scripts/vite/serve-json-version.mjs';
 import { storeDistribution } from './scripts/astro/store-distribution.mjs';
+import './scripts/version-webos-history.mjs';
 
 // Configuration spécifique pour Tauri - mode static uniquement
 // Cette config est utilisée uniquement pour le build Tauri

@@ -13,6 +13,7 @@
  */
 
 import { DEMO_LIBRARY_BACKEND_URL, normalizeOfficialUrl } from './domains';
+import { replaceWebosAware } from './webos/mark-history-replace';
 
 export { DEMO_LIBRARY_BACKEND_URL };
 
@@ -201,7 +202,7 @@ export function exitDemoMode(): void {
     void import('./client/server-api.js')
       .then((m) => m.serverApi.logout())
       .catch(() => undefined)
-      .finally(() => window.location.replace('/'));
+      .finally(() => replaceWebosAware('/'));
     return;
   }
   setDemoMode(false);
@@ -215,7 +216,7 @@ export function exitDemoMode(): void {
   url.pathname = '/';
   url.search = '';
   url.hash = '';
-  window.location.replace(url.toString());
+  replaceWebosAware(url.toString());
 }
 
 /**

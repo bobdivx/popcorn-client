@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import { isLocalUser, isMsStoreLocalServerAdmin } from '../../lib/permissions';
+import { replaceWebosAware } from '../../lib/webos/mark-history-replace';
 
 /**
  * Invités (profils du compte principal) : seules les pages de réglages personnelles sont
@@ -35,7 +36,7 @@ export default function GuestSettingsGuard() {
       if (typeof window === 'undefined' || !isLocalUser() || isMsStoreLocalServerAdmin()) return;
       const { pathname, search } = window.location;
       if (!isSettingsPathAllowedForGuest(pathname, search)) {
-        window.location.replace('/settings');
+        replaceWebosAware('/settings');
       }
     };
     check();

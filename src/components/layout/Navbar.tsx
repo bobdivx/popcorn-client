@@ -29,6 +29,7 @@ import {
 import { canAccess } from '../../lib/permissions';
 import { useServerCapabilities } from '../../lib/capabilities';
 import { isRequestsUiVisible, isTorrentUiVisible } from '../../lib/module-visibility';
+import { replaceWebosAware } from '../../lib/webos/mark-history-replace';
 
 type NavTab = { label: string; href: string; match?: 'exact' | 'prefix'; icon?: ComponentType<{ className?: string }> };
 
@@ -198,7 +199,7 @@ export default function Navbar() {
       admin = false;
     }
     const target = admin ? `/settings/modules/?missing=${encodeURIComponent(missing)}` : '/dashboard';
-    window.location.replace(target);
+    replaceWebosAware(target);
   }, [serverCapabilities]);
 
   // Statut de sync unifié : abonnement au store + démarrage du polling quand l'utilisateur est connecté

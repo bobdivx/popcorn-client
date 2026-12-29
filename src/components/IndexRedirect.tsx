@@ -25,6 +25,7 @@ import {
 } from '../lib/embedded-desktop';
 import { isTauri } from '../lib/utils/tauri';
 import { redirectTo } from '../lib/utils/navigation.js';
+import { replaceWebosAware } from '../lib/webos/mark-history-replace';
 import IntroVideo from './IntroVideo';
 import ServerUnreachableScreen from './ServerUnreachableScreen';
 import { initNativeSsoListener } from '../lib/auth/native-sso';
@@ -130,7 +131,7 @@ export default function IndexRedirect() {
         homeInPlaceRef.current = false;
         releasePageLoader(HOME_DATA_HOLD);
         holdPageLoader(INDEX_BOOT_HOLD, 15000);
-        window.location.replace(`${window.location.origin}/dashboard`);
+        replaceWebosAware(`${window.location.origin}/dashboard`);
       });
   }, []);
 
@@ -268,7 +269,7 @@ export default function IndexRedirect() {
     } catch {
       // ignore
     }
-    window.location.replace(`${window.location.origin}/setup`);
+    replaceWebosAware(`${window.location.origin}/setup`);
   };
 
   const checkAndRedirect = () => {

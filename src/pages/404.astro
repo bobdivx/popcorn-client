@@ -33,14 +33,14 @@ import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
           if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
           var mPlayer = pathname.match(/^\/player\/(.+)$/);
           if (mPlayer && mPlayer[1]) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(mPlayer[1]));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(mPlayer[1])));
             return;
           }
 
           // /torrents/<slug> -> /torrents?slug=<slug>
           var mTorrents = pathname.match(/^\/torrents\/(.+)$/);
           if (mTorrents && mTorrents[1]) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(mTorrents[1]));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(mTorrents[1])));
             return;
           }
         } catch (e) {

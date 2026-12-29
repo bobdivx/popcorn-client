@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config';
 import preact from '@astrojs/preact';
 import tailwind from '@astrojs/tailwind';
+import './scripts/version-webos-history.mjs';
 
 // Configuration spécifique pour WebOS TV
 // Regrouper tous les modules dans un seul chunk pour compatibilité webOS

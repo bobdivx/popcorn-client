@@ -16,10 +16,10 @@ import { WEBOS_HISTORY_SCRIPT_SRC } from '../../lib/webos/history-script-src';
           var meta = document.querySelector('meta[http-equiv="refresh"]');
           if (meta) meta.remove();
         } else {
-          location.replace('/settings/');
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace('/settings/'));
         }
       } catch (e) {
-        location.replace('/settings/');
+        (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace('/settings/'));
       }
     </script>
   </head>

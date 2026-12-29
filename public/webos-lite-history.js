@@ -7,6 +7,7 @@
   var LAUNCHER_IDX_KEY = 'popcorn_webos_launcher_index';
   var INDEX_KEY = 'popcorn_webos_history_index';
   var LENGTH_KEY = 'popcorn_webos_history_length';
+  var REPLACE_KEY = 'popcorn_webos_replacing';
   var ROOT_KEY = 'popcorn_webos_root_index';
   var RETURN_KEY = 'popcorn_webos_returning';
   var RETURN_STEPS = 'popcorn_webos_return_steps';
@@ -197,8 +198,10 @@
     var prevLen = parseInt(readSession(LENGTH_KEY) || '', 10);
     var len = history.length;
     if (!freshLaunch && !isNaN(prevIdx) && !isNaN(prevLen)) {
-      if (len === prevLen) return prevIdx;
-      if (len === prevIdx + 2 || len === prevLen + 1) return prevIdx + 1;
+      var replacing = readSession(REPLACE_KEY) === '1';
+      clearSession(REPLACE_KEY);
+      if (replacing || (len === prevLen && len > prevIdx + 2)) return prevIdx;
+      if (len === prevIdx + 2) return prevIdx + 1;
     }
     if (navType() === 'back_forward' && !isNaN(prevIdx)) return prevIdx;
     if (len < 1) return 0;
@@ -216,6 +219,7 @@
   var origReplace = history.replaceState;
   history.pushState = function (state, title, url) {
     var prev = stateIndex();
+    clearSession(REPLACE_KEY);
     var result = origPush.call(history, state, title, url);
     var idx = prev != null ? prev + 1 : history.length - 1;
     if (idx < 0) idx = 0;
@@ -234,14 +238,11 @@
     return result;
   };
 
-  try {
-    var origLocationReplace = window.location.replace.bind(window.location);
-    window.location.replace = function (url) {
-      var idx = stateIndex();
-      if (idx != null) saveSnapshot(idx);
-      return origLocationReplace(url);
-    };
-  } catch (e) {}
+  window.__popcornMarkHistoryReplace = function () {
+    var idx = stateIndex();
+    if (idx != null) saveSnapshot(idx);
+    writeSession(REPLACE_KEY, '1');
+  };
 
   window.__popcornWebosFirstEntry = function () {
     var idx = stateIndex();

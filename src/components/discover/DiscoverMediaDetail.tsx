@@ -8,6 +8,7 @@ import WatchProviders from '../platforms/WatchProviders';
 import { getHighQualityTmdbImageUrl } from '../../lib/utils/tmdb-images';
 import { isRequestsAvailable } from '../../lib/distribution';
 import { useServerCapabilities } from '../../lib/capabilities';
+import { replaceWebosAware } from '../../lib/webos/mark-history-replace';
 
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_BACKDROP = 'https://image.tmdb.org/t/p/original';
@@ -81,7 +82,7 @@ export default function DiscoverMediaDetail({
             const fromQ = /^[a-z0-9-]{1,40}$/.test(fromRaw) ? fromRaw : 'discover';
             const fromP = incoming.get('fromP');
             const fromPQ = fromP && /^[a-z0-9-]{1,40}$/.test(fromP) ? `&fromP=${fromP}` : '';
-            window.location.replace(`/torrents?tmdbId=${tmdbId}&type=${mediaType}&from=${fromQ}${fromPQ}${titleQ}`);
+            replaceWebosAware(`/torrents?tmdbId=${tmdbId}&type=${mediaType}&from=${fromQ}${fromPQ}${titleQ}`);
             return;
           }
         }

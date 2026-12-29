@@ -1,4 +1,5 @@
 /**
+import { replaceWebosAware } from '../webos/mark-history-replace';
  * Utilitaires de navigation qui préservent le port dans les URLs
  */
 
@@ -58,7 +59,9 @@ export function redirectTo(path: string): void {
   // pour que la page courante soit stable (évite erreur -20 quand setup.html ne charge pas).
   if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
     const file = normalizedPath === '/' ? './index.html' : `./${normalizedPath.slice(1)}.html`;
-    const doReplace = () => window.location.replace(file);
+    const doReplace = () => {
+      replaceWebosAware(file);
+    };
     if (document.readyState !== 'complete') {
       window.addEventListener('load', () => setTimeout(doReplace, 100), { once: true });
     } else {
@@ -77,7 +80,9 @@ export function redirectTo(path: string): void {
   } catch {
     liteStartup = false;
   }
-  if (liteStartup) window.location.replace(target);
+  if (liteStartup) {
+    replaceWebosAware(target);
+  }
   else window.location.href = target;
 }
 
