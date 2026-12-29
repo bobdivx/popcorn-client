@@ -20,6 +20,9 @@ import { getCachedCapabilities, loadCapabilities } from '../../capabilities.js';
 /** Callbacks appelés quand une requête échoue avec ConnectionError/Timeout (serveur hors ligne). Utilisé par le store pour remonter l'état dans l'UI. */
 export type ConnectionFailureListener = () => void;
 
+/** GET identiques en vol, hors cache SWR (santé, bibliothèque, reprise…). */
+const inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
+
 /** Callbacks appelés quand une requête backend réussit (2xx). Permet au store de repasser en "online" après un offline. */
 export type ConnectionSuccessListener = () => void;
 
@@ -315,6 +318,30 @@ export class ServerApiClientBase {
         const key = `${this.getBackendBaseUrl()}|${this.getCurrentUserId() ?? ''}|${endpoint}`;
         return swrRequest<T>(key, endpoint, policy, () => this.backendRequestNetwork<T>(endpoint, options, 0, baseUrlOverride));
       }
+    }
+    // GET identiques encore en vol (deux îlots / deux hooks au même montage) : une seule requête.
+    if (retryCount === 0 && method === 'GET' && !baseUrlOverride && !options.signal && typeof window !== 'undefined') {
+      const key = `${this.getBackendBaseUrl()}|${this.getCurrentUserId() ?? ''}|${endpoint}`;
+      const pending = inflightGets.get(key) as Promise<ApiResponse<T>> | undefined;
+      if (pending) return pending;
+      let resolve!: (v: ApiResponse<T>) => void;
+      let reject!: (e: unknown) => void;
+      const gate = new Promise<ApiResponse<T>>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      inflightGets.set(key, gate as Promise<ApiResponse<unknown>>);
+      this.backendRequestNetwork<T>(endpoint, options, retryCount, baseUrlOverride).then(
+        (v) => {
+          if (inflightGets.get(key) === gate) inflightGets.delete(key);
+          resolve(v);
+        },
+        (e) => {
+          if (inflightGets.get(key) === gate) inflightGets.delete(key);
+          reject(e);
+        },
+      );
+      return gate;
     }
     const res = await this.backendRequestNetwork<T>(endpoint, options, retryCount, baseUrlOverride);
     if (retryCount === 0 && method !== 'GET' && method !== 'HEAD' && res && res.success) markAllSwrStale();

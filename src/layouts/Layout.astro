@@ -408,6 +408,12 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         var isAndroidTVUA = /Android.*TV|TV.*Android|GoogleTV|FireTV|AFT[A-Z]|Chromecast|SHIELD/i.test(ua);
         var isTVGeneric = /\bTV\b/i.test(ua) && !/iPhone|iPad|Mobile/i.test(ua);
         var isOtherTV = /webOS|Web0S/i.test(ua) || /AppleTV|Apple TV/i.test(ua);
+        // Hisense / VIDAA : UA (exemples VIDAA/9.0, Model/VIDAA-…) ou APIs pont Hisense_*.
+        var isHisenseTV = /VIDAA|Hisense/i.test(ua)
+          || typeof window.Hisense_GetDeviceID === 'function'
+          || typeof window.Hisense_GetFirmWareVersion === 'function'
+          || typeof window.Hisense_GetModelName === 'function'
+          || typeof window.Hisense_GetDeviceInfo === 'function';
         var isAndroidBrowserTV = /Android/i.test(ua) && w >= 1280 && h >= 720 && w > h;
         // App Android sur TV (jeton UA posé par l'activité native) / viewport 1920 forcé (TvViewportScript)
         // / Android sans écran tactile ni pointeur (télécommande seule) : TV quel que soit le modèle.
@@ -422,7 +428,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
           || typeof window.webOS !== 'undefined'
           || typeof window.PalmSystem !== 'undefined';
         var isWebOS = isWebOSBuild || isWebOSRuntime;
-        var isTV = isNativeAndroidTV || isTauriAndroidTV || isTauriFallback || isAndroidTVUA || isTVGeneric || isOtherTV || isAndroidBrowserTV || isForcedTV || isWebOS;
+        var isTV = isNativeAndroidTV || isTauriAndroidTV || isTauriFallback || isAndroidTVUA || isTVGeneric || isOtherTV || isAndroidBrowserTV || isForcedTV || isWebOS || isHisenseTV;
         if (isTV) {
           document.documentElement.setAttribute('data-tv-platform', 'true');
           try { sessionStorage.setItem('popcorn_is_tv', '1'); } catch (e) {}
@@ -430,6 +436,10 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         if (isWebOS) {
           document.documentElement.setAttribute('data-webos', 'true');
           try { sessionStorage.setItem('popcorn_is_webos', '1'); } catch (e) {}
+        }
+        if (isHisenseTV) {
+          document.documentElement.setAttribute('data-hisense', 'true');
+          try { sessionStorage.setItem('popcorn_is_hisense', '1'); } catch (e) {}
         }
         // Thème éditorial : web, mobile et TV/webOS (jamais en mode voiture /car*)
         var applyEditorial = function () {
@@ -442,6 +452,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         document.addEventListener('astro:after-swap', function () {
           if (isTV) document.documentElement.setAttribute('data-tv-platform', 'true');
           if (isWebOS) document.documentElement.setAttribute('data-webos', 'true');
+          if (isHisenseTV) document.documentElement.setAttribute('data-hisense', 'true');
           applyEditorial();
         });
       })();

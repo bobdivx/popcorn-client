@@ -88,6 +88,52 @@ export function isMobileDevice(): boolean {
   return false;
 }
 
+/** APIs pont Hisense / VIDAA exposées au navigateur de la TV (`Hisense_GetDeviceID`, …). */
+const HISENSE_WINDOW_APIS = [
+  'Hisense_GetDeviceID',
+  'Hisense_GetFirmWareVersion',
+  'Hisense_GetModelName',
+  'Hisense_GetDeviceInfo',
+  'Hisense_GetApiVersion',
+  'Hisense_GetChromiumVersion',
+] as const;
+
+function hasHisenseWindowApi(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as Record<string, unknown>;
+  for (const name of HISENSE_WINDOW_APIS) {
+    try {
+      if (typeof w[name] === 'function' || (w[name] != null && typeof w[name] !== 'undefined')) return true;
+    } catch {
+      // ignore
+    }
+  }
+  return false;
+}
+
+/**
+ * Téléviseur Hisense / VIDAA (navigateur intégré).
+ * UA typiques : `VIDAA/`, `Model/VIDAA-…`, `Hisense`. Les APIs `window.Hisense_*` confirment
+ * même quand l'UA est générique. Ne pas confondre avec un PC Windows dont l'UA ne porte pas ces jetons.
+ */
+export function isHisenseVidaaTV(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (document.documentElement.getAttribute('data-hisense') === 'true') return true;
+  } catch {
+    // ignore
+  }
+  try {
+    if (sessionStorage.getItem('popcorn_is_hisense') === '1') return true;
+  } catch {
+    // ignore
+  }
+  const ua = navigator.userAgent || '';
+  if (/VIDAA|Hisense/i.test(ua)) return true;
+  if (hasHisenseWindowApi()) return true;
+  return false;
+}
+
 /**
  * Détecte si l'appareil est LG WebOS TV.
  * Couvre :
@@ -150,7 +196,7 @@ export function isTVPlatform(): boolean {
       // ignore
     }
   }
-  return isAndroidTV() || isWebOSTV() || isAppleTV();
+  return isAndroidTV() || isWebOSTV() || isAppleTV() || isHisenseVidaaTV();
 }
 
 /** Pose les attributs HTML + sessionStorage dès qu’on détecte webOS/TV (app simple URL incluse). */
@@ -159,11 +205,16 @@ export function stampTvPlatformHints(): { isTV: boolean; isWebOS: boolean } {
     return { isTV: false, isWebOS: false };
   }
   const webos = isWebOSTV();
-  const tv = isTVPlatform() || webos;
+  const hisense = isHisenseVidaaTV();
+  const tv = isTVPlatform() || webos || hisense;
   try {
     if (webos) {
       document.documentElement.setAttribute('data-webos', 'true');
       sessionStorage.setItem('popcorn_is_webos', '1');
+    }
+    if (hisense) {
+      document.documentElement.setAttribute('data-hisense', 'true');
+      sessionStorage.setItem('popcorn_is_hisense', '1');
     }
     if (tv) {
       document.documentElement.setAttribute('data-tv-platform', 'true');

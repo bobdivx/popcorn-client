@@ -24,14 +24,16 @@ export function useDashboardData() {
         minQuality: prefs.minQuality,
       };
 
-      // Phase 1 : films + séries populaires
+      // Phase 1 : films + séries populaires — affichée tout de suite (hero + premières rangées).
       const phase1 = await serverApi.getDashboardDataPhase1(language, opts);
       if (!phase1.success || !phase1.data) {
         setError(phase1.message || 'Erreur lors du chargement des données');
         return;
       }
+      setData(phase1.data);
+      if (!silent) setLoading(false);
 
-      // Phase 2 : ajouts récents + torrents rapides (même requête, pas de setData intermédiaire)
+      // Phase 2 : ajouts récents + torrents rapides, fusionnés dès réception.
       const popularMovieIds = phase1.data.popularMovies?.map((m) => m.id) ?? [];
       const popularSeriesIds = phase1.data.popularSeries?.map((s) => s.id) ?? [];
       const phase2 = await serverApi.getDashboardDataPhase2(language, {

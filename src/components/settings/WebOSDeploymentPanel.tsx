@@ -4,6 +4,11 @@ import { serverApi } from '../../lib/client/server-api';
 import { useI18n } from '../../lib/i18n/useI18n';
 import { SettingsCard } from './SettingsCard';
 import { APP_DOWNLOAD_LINKS } from '../../lib/app-download-links';
+import {
+  normalizeWebosDeployTarget,
+  readStoredWebosDeployTarget,
+  storeWebosDeployTarget,
+} from '../../lib/webos/deploy-target';
 
 const fieldClass =
   'w-full min-h-[48px] px-3 rounded-xl bg-[var(--ds-surface-elevated)] text-[var(--ds-text-primary)] border border-[var(--ds-border)] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-violet)]';
@@ -33,8 +38,21 @@ export default function WebOSDeploymentPanel() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setClientUrl(window.location.origin);
+      const stored = readStoredWebosDeployTarget();
+      if (stored) {
+        if (stored.device) setDevice(stored.device);
+        if (stored.ip) setDeviceIp(stored.ip);
+      }
     }
   }, []);
+
+  const applyNormalizedFields = () => {
+    const normalized = normalizeWebosDeployTarget({ device, ip: deviceIp, passphrase });
+    if (normalized.device !== device) setDevice(normalized.device);
+    if (normalized.ip && normalized.ip !== deviceIp) setDeviceIp(normalized.ip);
+    if (normalized.passphrase !== passphrase) setPassphrase(normalized.passphrase);
+    return normalized;
+  };
 
   const copyClientUrl = async () => {
     const url = clientUrl || (typeof window !== 'undefined' ? window.location.origin : '');
@@ -62,13 +80,19 @@ export default function WebOSDeploymentPanel() {
   };
 
   const runInstall = async (choice: 'simple' | 'native' = 'simple') => {
-    const name = device.trim() || 'lgtv';
-    const ip = deviceIp.trim();
-    if (!ip) {
+    const target = applyNormalizedFields();
+    if (!target.ipValid) {
       setStatus('err');
       setMessage(t('settingsPages.webosDeployment.ipRequired'));
       return;
     }
+    if (!target.deviceValid) {
+      setStatus('err');
+      setMessage(t('settingsPages.webosDeployment.deviceInvalid'));
+      return;
+    }
+    const name = target.device;
+    const ip = target.ip;
 
     setPkg(choice);
     setInstallingPkg(choice);
@@ -80,7 +104,7 @@ export default function WebOSDeploymentPanel() {
       const res = await serverApi.installWebOSSimple({
         device: name,
         ip,
-        passphrase: passphrase.trim() || undefined,
+        passphrase: target.passphrase || undefined,
         package: choice,
       });
       const payload = res.data;
@@ -91,6 +115,7 @@ export default function WebOSDeploymentPanel() {
         '';
       setLogs(combined);
       if (res.success && payload?.success) {
+        storeWebosDeployTarget(name, ip);
         setStatus('ok');
         setMessage(
           payload.ipk_path
@@ -111,12 +136,19 @@ export default function WebOSDeploymentPanel() {
   };
 
   const runRelaunch = async () => {
+    const target = applyNormalizedFields();
+    if (!target.deviceValid) {
+      setStatus('err');
+      setMessage(t('settingsPages.webosDeployment.deviceInvalid'));
+      return;
+    }
     setRelaunching(true);
     setStatus('idle');
     setMessage('');
     setLogs('');
     try {
-      const res = await serverApi.relaunchWebOSApp(device.trim() || undefined, pkg);
+      storeWebosDeployTarget(target.device, target.ip || deviceIp);
+      const res = await serverApi.relaunchWebOSApp(target.device, pkg);
       const payload = res.data;
       setLogs(payload?.logs || '');
       if (res.success && payload?.success) {
@@ -236,9 +268,12 @@ export default function WebOSDeploymentPanel() {
               class={fieldClass}
               value={device}
               onInput={(e) => setDevice((e.target as HTMLInputElement).value)}
+              onBlur={() => applyNormalizedFields()}
               disabled={busy}
               placeholder={t('settingsPages.webosDeployment.devicePlaceholder')}
               autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
               data-tv-focusable
             />
             <span class="block text-xs text-[var(--ds-text-tertiary)] mt-1.5">
@@ -255,10 +290,13 @@ export default function WebOSDeploymentPanel() {
               class={fieldClass}
               value={deviceIp}
               onInput={(e) => setDeviceIp((e.target as HTMLInputElement).value)}
+              onBlur={() => applyNormalizedFields()}
               disabled={busy}
               placeholder={t('settingsPages.webosDeployment.ipPlaceholder')}
-              inputMode="decimal"
+              inputMode="text"
               autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
               data-tv-focusable
             />
             <span class="block text-xs text-[var(--ds-text-tertiary)] mt-1.5">

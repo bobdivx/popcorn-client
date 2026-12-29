@@ -6,7 +6,7 @@ import TorrentCardsShadowLoader from '../ui/TorrentCardsShadowLoader';
 import { CarouselSection } from './CarouselSection';
 import { PageContainer } from './PageContainer';
 import { PageHeader } from './PageHeader';
-import { TitlePreviewCard } from './TitlePreviewCard';
+import { VirtualBrowseCard } from './VirtualBrowseCard';
 import { contentItemKey } from '../dashboard/utils/browsePriority';
 import type { EnrichedResumeItem } from '../dashboard/hooks/useResumeWatching';
 import BrowseRowReveal from '../motion/BrowseRowReveal';
@@ -116,7 +116,7 @@ export function SimpleTmdbPage({
   const renderSection = (section: SimpleTmdbSection) => (
     <BrowseRowReveal key={section.id} rowId={section.id}>
       <CarouselSection title={section.title}>
-        {section.items.map((item) => {
+        {section.items.map((item, index) => {
           if (section.kind === 'resume') {
             // Si le média est encore en téléchargement, prioriser la barre torrent
             const resume = item as EnrichedResumeItem;
@@ -127,9 +127,10 @@ export function SimpleTmdbPage({
                   ? resume.progress
                   : undefined;
             return (
-              <TitlePreviewCard
+              <VirtualBrowseCard
                 key={`${section.id}:${contentItemKey(item)}`}
                 item={item}
+                index={index}
                 onNavigate={onNavigate}
                 progress={downloadPct ?? resume.progress}
                 downloading={Boolean(resume.isDownloading)}
@@ -144,9 +145,10 @@ export function SimpleTmdbPage({
           }
           if (section.kind === 'downloads' || item.isDownloading) {
             return (
-              <TitlePreviewCard
+              <VirtualBrowseCard
                 key={`${section.id}:${contentItemKey(item)}`}
                 item={item}
+                index={index}
                 onNavigate={onNavigate}
                 progress={item.progress}
                 downloading
@@ -158,9 +160,10 @@ export function SimpleTmdbPage({
             );
           }
           return (
-            <TitlePreviewCard
+            <VirtualBrowseCard
               key={`${section.id}:${contentItemKey(item)}`}
               item={item}
+              index={index}
               onNavigate={onNavigate}
               badge={
                 (item as ContentItem & { suggestionOnly?: boolean }).suggestionOnly

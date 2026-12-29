@@ -2796,6 +2796,7 @@
       "ipPlaceholder": "192.168.1.50",
       "ipHelp": "IP shown in the Developer Mode app (SSH port 9922).",
       "ipRequired": "Enter the TV IP address.",
+      "deviceInvalid": "The device name may only contain letters, digits, dots, hyphens and underscores.",
       "passphraseLabel": "Developer Mode code",
       "passphrasePlaceholder": "886695",
       "passphraseHelp": "Passphrase shown on the TV. Required to fetch the SSH key (first connect or when the code renews).",
