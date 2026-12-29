@@ -258,7 +258,7 @@ export const PROXY_PREFIX = '/srv';
 
 /**
  * direct : URL telle que fournie par le client (serveur configuré, ex. popcornn-server.jeser.app via Cloudflare) ;
- * proxy  : même chemin servi par l'origine du client (client.popcornn.app/srv/…) → nginx du conteneur client
+ * proxy  : même chemin servi par l'origine du client (client-popcornn.jeser.app/srv/…) → nginx du conteneur client
  *          → conteneur serveur sur le réseau Docker interne (pas de CORS/preflight, autre chemin Cloudflare/Traefik).
  */
 export function routeStreamUrl(streamUrl: string, route: LabRoute): string {

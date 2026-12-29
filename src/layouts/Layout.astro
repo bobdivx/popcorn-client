@@ -30,6 +30,14 @@ const isWebOS = import.meta.env.WEBOS === 'true';
 <html lang="fr" id="html-root" data-theme="dark" data-ui-pack="tesla" class="overflow-x-hidden" data-webos={isWebOS ? 'true' : undefined} data-dev={import.meta.env.DEV ? 'true' : undefined}>
   <head>
     <meta charset="UTF-8" />
+    <script is:inline>
+      (function() {
+        var host = (window.location.hostname || '').toLowerCase();
+        var isCloud = host === 'client-popcornn.jeser.app' || host.indexOf('.client-popcornn.jeser.app') !== -1
+          || host === 'client.popcornn.app' || host.indexOf('.client.popcornn.app') !== -1;
+        document.documentElement.setAttribute('data-client-origin', isCloud ? 'cloud' : 'local');
+      })();
+    </script>
     {IS_STORE_BUILD && (
       <script
         is:inline

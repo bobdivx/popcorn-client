@@ -2,7 +2,7 @@
       // Origine client (cloud vs local) pour CSS / JS
       (function() {
         var host = (window.location.hostname || '').toLowerCase();
-        var isCloud = host === 'client.popcornn.app' || host.endsWith('.client.popcornn.app');
+        var isCloud = host === 'client-popcornn.jeser.app' || host.endsWith('.client-popcornn.jeser.app') || host === 'client.popcornn.app' || host.endsWith('.client.popcornn.app');
         document.documentElement.setAttribute('data-client-origin', isCloud ? 'cloud' : 'local');
       })();
     </script><script>

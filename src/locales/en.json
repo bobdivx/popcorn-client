@@ -2204,6 +2204,12 @@
       "point2": "This URL is used by the Astro client API routes to proxy to the Rust backend",
       "point3": "Make sure the Rust backend is running and accessible at this URL",
       "point4": "The Rust backend uses port 3000 by default (configurable via BACKEND_PORT)"
+    },
+    "webosClientAddress": {
+      "title": "Client address on the TV",
+      "description": "The LG app opens {url} by default. The TV launcher and this client use separate storage: the button reopens the launcher so you can change the address (hosted client or NAS, port 4325).",
+      "action": "Change the client address",
+      "unavailable": "The launcher cannot be reopened from this page. Close the Popcornn app on the TV and open it again: the address screen appears if the saved client is unreachable. Otherwise, reinstall the current LG Lite app."
     }
   },
   "indexerDefinitionsManager": {

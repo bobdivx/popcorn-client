@@ -18,7 +18,7 @@ describe('checkBackendUrlForGuests', () => {
     expect(checkBackendUrlForGuests('ftp://example.com')).toMatchObject({ ok: false, issue: 'invalid' });
   });
 
-  it('signale le HTTP public (contenu mixte depuis client.popcornn.app)', () => {
+  it('signale le HTTP public (contenu mixte depuis client-popcornn.jeser.app)', () => {
     expect(checkBackendUrlForGuests('http://popcorn.example.com:3000')).toMatchObject({ ok: false, issue: 'http' });
   });
 

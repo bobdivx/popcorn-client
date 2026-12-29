@@ -198,7 +198,7 @@ export default function WebOSDeploymentPanel() {
             target="_blank"
             rel="noopener noreferrer"
             data-tv-focusable
-            title="com.popcorn.client.webos — lanceur qui ouvre client.popcornn.app"
+            title="com.popcorn.client.webos — lanceur qui ouvre client-popcornn.jeser.app"
           >
             <Download class="h-5 w-5" />
             IPK lite

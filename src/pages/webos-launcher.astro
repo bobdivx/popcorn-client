@@ -1,20 +1,8 @@
 ---
 /**
- * Lanceur webOS : redirige directement vers le client cloud.
- * Pas de localStorage, pas d'écran de choix — redirection immédiate.
+ * Lanceur webOS servi par le build Astro : même écran que l'IPK Lite.
+ * Le fichier source de l'IPK est webos-lite/webos-launcher.html.
  */
-const cloudClientUrl = typeof import.meta.env.PUBLIC_CLIENT_URL !== 'undefined' && import.meta.env.PUBLIC_CLIENT_URL
-  ? String(import.meta.env.PUBLIC_CLIENT_URL).replace(/\/$/, '') + '/'
-  : 'https://client.popcornn.app/';
+import launcherHtml from '../../webos-lite/webos-launcher.html?raw';
 ---
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8" />
-  <title>Popcornn</title>
-  <script define:vars={{ cloudClientUrl }} is:inline>
-    window.location.replace(cloudClientUrl);
-  </script>
-</head>
-<body></body>
-</html>
+<Fragment set:html={launcherHtml} />

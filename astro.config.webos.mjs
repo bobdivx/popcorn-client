@@ -15,7 +15,7 @@ export default defineConfig({
   ],
   // Mode static pour WebOS
   output: 'static',
-  // Pas d'URL absolue (évite https://client.popcornn.app/... sur la TV en file://)
+  // Pas d'URL absolue (évite https://client-popcornn.jeser.app/... sur la TV en file://)
   site: undefined,
   // Base relative pour file://
   base: './',
@@ -63,7 +63,7 @@ export default defineConfig({
     },
     define: {
       'import.meta.env.WEBOS': '"true"',
-      'import.meta.env.PUBLIC_CLIENT_URL': '"https://client.popcornn.app"',
+      'import.meta.env.PUBLIC_CLIENT_URL': '"https://client-popcornn.jeser.app"',
       'import.meta.env.PUBLIC_DEBUG_LOG_URL': JSON.stringify(process.env.PUBLIC_DEBUG_LOG_URL || ''),
     },
     server: {

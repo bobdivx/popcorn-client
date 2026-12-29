@@ -63,7 +63,7 @@ export default defineConfig({
       // Override local : POPCORN_WEB_PROXY_TARGET=http://127.0.0.1:4321
       proxy: {
         '/api/v1': {
-          target: process.env.POPCORN_WEB_PROXY_TARGET || 'https://popcornn.app',
+          target: process.env.POPCORN_WEB_PROXY_TARGET || 'https://popcornn.jeser.app',
           changeOrigin: true,
           secure: true,
         },

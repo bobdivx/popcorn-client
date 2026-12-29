@@ -6,6 +6,7 @@
 
 import type { ApiResponse, AuthResponse } from './types.js';
 import { getBackendUrl, isDemoLibraryBackendUrl } from '../../backend-config.js';
+import { isCloudClientHost } from '../../domains';
 import { isTauri } from '../../utils/tauri.js';
 import { isBlockedApiUrl } from '../../distribution.js';
 // Utiliser la version client compatible navigateur pour JWT
@@ -348,7 +349,7 @@ export class ServerApiClientBase {
         const requestOrigin = new URL(url).origin;
         if (requestOrigin === window.location.origin) {
           const h = (window.location.hostname || '').toLowerCase();
-          const isCloud = h === 'client.popcornn.app' || h.endsWith('.client.popcornn.app');
+          const isCloud = isCloudClientHost(h);
           (headers as Record<string, string>)['X-Popcorn-Client-Origin'] = isCloud ? 'cloud' : 'local';
         }
       } catch { /* ignore */ }

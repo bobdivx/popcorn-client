@@ -237,7 +237,7 @@ function patchManifest(manifestPath) {
   });
   
   // 8. Deep links retour Pocket ID (connexion dans le navigateur système) :
-  //    - App Link https://popcornn.app/app/auth/* (autoVerify, assetlinks.json sur popcornn.app)
+  //    - App Link https://popcornn.jeser.app/app/auth/* (autoVerify ; ancien hôte popcornn.app conservé)
   //    - Schéma popcornn://auth/* (repli si l'App Link n'est pas vérifié, ex. clé Play absente)
   //    Même bloc / même marqueur que tauri-plugin-deep-link (config plugins.deep-link.mobile) :
   //    le build.rs du plugin remplace ce bloc à l'identique s'il s'exécute → pas de doublon.
@@ -257,6 +257,7 @@ function patchManifest(manifestPath) {
         '    <category android:name="android.intent.category.DEFAULT" />',
         '    <category android:name="android.intent.category.BROWSABLE" />',
         '    <data android:scheme="https" />',
+        '    <data android:host="popcornn.jeser.app" />',
         '    <data android:host="popcornn.app" />',
         '    <data android:pathPrefix="/app/auth" />',
         '</intent-filter>',
@@ -275,7 +276,7 @@ function patchManifest(manifestPath) {
       const emptyBlockRe = new RegExp(`[ \\t]*${deepLinkMarker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n[ \\t]*${deepLinkMarker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*\\n?`, 'g');
       content = content.replace(emptyBlockRe, '');
       content = content.replace(activityCloseRe, `${block}\n${activityMatch[0]}`);
-      console.log('🔧 Ajout: deep links Pocket ID (https://popcornn.app/app/auth + popcornn://auth)');
+      console.log('🔧 Ajout: deep links Pocket ID (https://popcornn.jeser.app/app/auth + popcornn://auth)');
       modified = true;
     } else {
       console.warn('⚠️ Balise </activity> introuvable : deep links Pocket ID non ajoutés');
