@@ -23,6 +23,7 @@ function clientPage(mode: ClientMode): string {
     <a id="to-settings" href="/settings">settings</a>
     <a id="to-other" href="/other">other</a>
     <button id="spa">spa</button>
+    <button id="replace-here">replace</button>
     <button id="return">return</button>
     <button id="tv-back">back</button>
     <script>
@@ -31,6 +32,9 @@ function clientPage(mode: ClientMode): string {
       document.getElementById('spa').onclick = function () {
         history.pushState({ spa: true }, '', '/spa');
         document.getElementById('path').textContent = location.pathname;
+      };
+      document.getElementById('replace-here').onclick = function () {
+        location.replace('/replaced');
       };
       document.getElementById('return').onclick = function () {
         window.__popcornReturnToLauncher();
@@ -208,6 +212,29 @@ test('après un retour, rouvrir le client ne renvoie pas au lanceur', async ({ p
     expect(page.url().startsWith('http://127.0.0.1:')).toBe(true);
     await page.locator('#return').click();
     await page.waitForSelector('#panel.open', { timeout: 10000 });
+    expect(page.url().startsWith('file:')).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+test('après Retour puis location.replace, le saut ne dépasse pas le lanceur', async ({ page }) => {
+  const client = await startClient('root');
+  try {
+    await openConfiguredLauncher(page, client.origin);
+    await waitForClient(page, '/');
+    await page.locator('#to-settings').click();
+    await waitForClient(page, '/settings');
+    await page.locator('#to-other').click();
+    await waitForClient(page, '/other');
+    await page.goBack();
+    await waitForClient(page, '/settings');
+    await page.locator('#replace-here').click();
+    await waitForClient(page, '/replaced');
+    await page.locator('#return').click();
+    await page.waitForSelector('#panel.open', { timeout: 10000 });
+    expect(page.url().startsWith('file:')).toBe(true);
+    await page.waitForTimeout(1000);
     expect(page.url().startsWith('file:')).toBe(true);
   } finally {
     await client.close();

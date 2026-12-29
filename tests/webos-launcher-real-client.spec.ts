@@ -90,6 +90,11 @@ async function openClient(page: import('@playwright/test').Page, clientOrigin: s
   await page.goto(launcherFile());
   await page.waitForURL((url) => url.href.startsWith(clientOrigin), { timeout: 20000 });
   await page.waitForFunction(() => Boolean((window as unknown as { __popcornWebosHistory?: boolean }).__popcornWebosHistory), null, { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const path = location.pathname.replace(/\/$/, '') || '/';
+    return path !== '/';
+  }, null, { timeout: 20000 });
+  await page.waitForLoadState('domcontentloaded');
 }
 
 async function returnToLauncher(page: import('@playwright/test').Page) {
@@ -140,6 +145,55 @@ test('client réel : une page 404 dans l’historique ne bloque pas le retour', 
     await page.waitForFunction(() => Boolean((window as unknown as { __popcornWebosHistory?: boolean }).__popcornWebosHistory), null, { timeout: 15000 });
     expect(page.url()).toContain('/page-absente-webos');
     await returnToLauncher(page);
+  } finally {
+    await client.close();
+  }
+});
+
+test('client réel : Retour sur la page d’arrivée revient au lanceur sans boucler', async ({ page }) => {
+  const client = await startDist();
+  try {
+    await openClient(page, client.origin);
+    const landing = new URL(page.url()).pathname;
+    expect(landing === '/login' || landing === '/setup' || landing.startsWith('/login') || landing.startsWith('/setup')).toBe(true);
+    const isRoot = await page.evaluate(() => {
+      const first = (window as unknown as { __popcornWebosFirstEntry?: () => boolean }).__popcornWebosFirstEntry;
+      return Boolean(first && first());
+    });
+    expect(isRoot).toBe(true);
+    await page.evaluate(() => {
+      const first = (window as unknown as { __popcornWebosFirstEntry?: () => boolean }).__popcornWebosFirstEntry;
+      const jump = (window as unknown as { __popcornReturnToLauncher?: () => boolean }).__popcornReturnToLauncher;
+      if (first && first() && jump) jump();
+      else history.back();
+    });
+    await page.waitForSelector('#panel.open', { timeout: 12000 });
+    expect(page.url().startsWith('file:')).toBe(true);
+    await page.waitForTimeout(1200);
+    expect(page.url().startsWith('file:')).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
+test('client réel : un retour immédiat au démarrage ne revient pas sur /login', async ({ page }) => {
+  const client = await startDist();
+  try {
+    await page.addInitScript((url) => {
+      localStorage.setItem('webos_launcher_choice_done', '1');
+      localStorage.setItem('webos_local_client_url', url);
+    }, client.origin);
+    await page.goto(launcherFile());
+    await page.waitForURL((url) => url.href.startsWith(client.origin), { timeout: 20000 });
+    await page.waitForFunction(() => Boolean((window as unknown as { __popcornReturnToLauncher?: () => boolean }).__popcornReturnToLauncher), null, { timeout: 20000 });
+    await page.evaluate(() => {
+      (window as unknown as { __popcornReturnToLauncher: () => boolean }).__popcornReturnToLauncher();
+    });
+    await page.waitForSelector('#panel.open', { timeout: 12000 });
+    expect(page.url().startsWith('file:')).toBe(true);
+    await page.waitForTimeout(1500);
+    expect(page.url().startsWith('file:')).toBe(true);
+    await expect(page.locator('#panel')).toHaveClass(/open/);
   } finally {
     await client.close();
   }

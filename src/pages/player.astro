@@ -1,11 +1,12 @@
 ---
 import '../styles/global.css';
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
 ---
 <!doctype html>
 <html lang="fr" data-theme="dark" class="overflow-x-hidden">
   <head>
     <meta charset="UTF-8" />
-    <script is:inline src="/webos-lite-history.js"></script>
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Redirection… - Popcornn</title>
   </head>

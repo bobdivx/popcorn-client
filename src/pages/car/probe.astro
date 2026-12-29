@@ -2,13 +2,14 @@
 import '../../styles/global.css';
 import '../../styles/car-tesla.css';
 import CarProbePage from '../../components/streaming/car-player/CarProbePage';
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../../lib/webos/history-script-src';
 ---
 
 <!doctype html>
 <html lang="fr" data-theme="dark" data-ui-pack="tesla" data-car-player="true" class="overflow-x-hidden">
   <head>
     <meta charset="UTF-8" />
-    <script is:inline src="/webos-lite-history.js"></script>
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <meta name="theme-color" content="#000000" />
     <title>Diagnostic Theater - Popcornn</title>

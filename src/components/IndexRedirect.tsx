@@ -130,7 +130,7 @@ export default function IndexRedirect() {
         homeInPlaceRef.current = false;
         releasePageLoader(HOME_DATA_HOLD);
         holdPageLoader(INDEX_BOOT_HOLD, 15000);
-        window.location.href = `${window.location.origin}/dashboard`;
+        window.location.replace(`${window.location.origin}/dashboard`);
       });
   }, []);
 

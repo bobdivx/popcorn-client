@@ -17,4 +17,23 @@ describe('lanceur webOS', () => {
     expect(mainAt).toBeGreaterThan(scriptAt);
     expect(readFileSync(resolve('webos-lite/launcher-default.js'), 'utf8')).toContain('window.popcornLauncherDefault = {}');
   });
+
+  it('sert le script d’historique sans cache sur le chemin non versionné', () => {
+    const nginx = readFileSync(resolve('docker/nginx.conf'), 'utf8');
+    const exact = nginx.indexOf('location = /webos-lite-history.js');
+    const assets = nginx.indexOf('location ~* \\.(js|css');
+    expect(exact).toBeGreaterThan(-1);
+    expect(assets).toBeGreaterThan(exact);
+    expect(nginx.slice(exact, assets)).toContain('no-store, no-cache, must-revalidate');
+    const vercel = readFileSync(resolve('vercel.json'), 'utf8');
+    expect(vercel).toContain('/webos-lite-history.js');
+    expect(vercel).toContain('no-store, no-cache, must-revalidate');
+  });
+
+  it('garde le repli meta refresh des anciennes redirections', () => {
+    const page = readFileSync(resolve('src/pages/settings/ratio.astro'), 'utf8');
+    expect(page).toContain('http-equiv="refresh"');
+    expect(page).toContain('try {');
+    expect(page).toContain('sessionStorage.getItem');
+  });
 });

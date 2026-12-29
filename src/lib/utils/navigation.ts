@@ -67,8 +67,18 @@ export function redirectTo(path: string): void {
     return;
   }
 
-  // Utiliser window.location.origin pour préserver le port
-  window.location.href = `${window.location.origin}${normalizedPath}`;
+  // Session LG Lite : une redirection automatique depuis / remplace l'entrée,
+  // sinon Retour revient sur / qui redirige encore.
+  const target = `${window.location.origin}${normalizedPath}`;
+  let liteStartup = false;
+  try {
+    liteStartup = sessionStorage.getItem('popcorn_webos_from_launcher') === '1'
+      && normalizePath(currentPath) === '/';
+  } catch {
+    liteStartup = false;
+  }
+  if (liteStartup) window.location.replace(target);
+  else window.location.href = target;
 }
 
 /**

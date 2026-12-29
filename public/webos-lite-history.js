@@ -6,12 +6,16 @@
   var SESSION_KEY = 'popcorn_webos_from_launcher';
   var LAUNCHER_IDX_KEY = 'popcorn_webos_launcher_index';
   var INDEX_KEY = 'popcorn_webos_history_index';
+  var LENGTH_KEY = 'popcorn_webos_history_length';
+  var ROOT_KEY = 'popcorn_webos_root_index';
   var RETURN_KEY = 'popcorn_webos_returning';
   var RETURN_STEPS = 'popcorn_webos_return_steps';
   var MARKER = 'popcorn_webos_lite';
   var LAUNCHER_IDX_PARAM = 'popcorn_webos_idx';
   var MAX_RETURN_STEPS = 40;
+  var JUMP_FALLBACK_MS = 4000;
   var ERROR_TEXT = 'Impossible de revenir à l’écran d’adresse. Fermez l’application Popcornn, puis rouvrez-la.';
+  var fallbackTimer = null;
 
   function readSession(key) {
     try { return sessionStorage.getItem(key); } catch (e) { return null; }
@@ -27,14 +31,25 @@
     clearSession(RETURN_STEPS);
     window.__popcornWebosReturning = false;
   }
+  function cancelFallback() {
+    if (fallbackTimer != null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  }
 
   function stripMarker() {
+    var sawMarker = false;
     try {
       var url = new URL(location.href);
       var changed = false;
       if (url.searchParams.get(MARKER) === '1') {
+        sawMarker = true;
         writeSession(SESSION_KEY, '1');
         clearReturnFlags();
+        clearSession(INDEX_KEY);
+        clearSession(LENGTH_KEY);
+        clearSession(ROOT_KEY);
         var rawIdx = url.searchParams.get(LAUNCHER_IDX_PARAM);
         var launcherIdx = parseInt(rawIdx || '', 10);
         if (!isNaN(launcherIdx) && launcherIdx >= 0) writeSession(LAUNCHER_IDX_KEY, String(launcherIdx));
@@ -43,6 +58,7 @@
         changed = true;
       }
       if (url.hash === '#' + MARKER) {
+        sawMarker = true;
         writeSession(SESSION_KEY, '1');
         clearReturnFlags();
         url.hash = '';
@@ -53,9 +69,10 @@
         history.replaceState(history.state, '', next);
       }
     } catch (e) {}
+    return sawMarker;
   }
 
-  stripMarker();
+  var freshLaunch = stripMarker();
 
   function navType() {
     try {
@@ -82,11 +99,17 @@
     return next;
   }
 
+  function saveSnapshot(idx) {
+    if (typeof idx !== 'number' || idx < 0) return;
+    writeSession(INDEX_KEY, String(idx));
+    writeSession(LENGTH_KEY, String(history.length));
+  }
+
   function stamp(idx) {
     var next = cloneState(history.state);
     next.popcornWebosAbs = idx;
     try { history.replaceState(next, '', location.href); } catch (e) {}
-    writeSession(INDEX_KEY, String(idx));
+    saveSnapshot(idx);
   }
 
   function showReturnError() {
@@ -103,8 +126,20 @@
     else document.addEventListener('DOMContentLoaded', paint);
   }
 
+  function launcherIndex() {
+    var raw = readSession(LAUNCHER_IDX_KEY);
+    var idx = parseInt(raw || '', 10);
+    return isNaN(idx) ? null : idx;
+  }
+
   function continueWalk() {
     if (readSession(RETURN_KEY) !== '1') return false;
+    var launcher = launcherIndex();
+    var idx = stateIndex();
+    if (launcher != null && idx != null && idx <= launcher) {
+      clearReturnFlags();
+      return false;
+    }
     var steps = parseInt(readSession(RETURN_STEPS) || '0', 10) || 0;
     steps += 1;
     writeSession(RETURN_STEPS, String(steps));
@@ -126,7 +161,8 @@
       showReturnError();
       return false;
     }
-    setTimeout(function () {
+    fallbackTimer = setTimeout(function () {
+      fallbackTimer = null;
       if (readSession(RETURN_KEY) === '1' && (location.protocol === 'http:' || location.protocol === 'https:')) {
         clearReturnFlags();
         showReturnError();
@@ -143,30 +179,50 @@
   window.addEventListener('popstate', function () {
     if (readSession(RETURN_KEY) === '1') continueWalk();
     var idx = stateIndex();
-    if (idx != null) writeSession(INDEX_KEY, String(idx));
+    if (idx != null) saveSnapshot(idx);
   });
+  window.addEventListener('pagehide', function () {
+    cancelFallback();
+    var idx = stateIndex();
+    if (idx != null) saveSnapshot(idx);
+  });
+  window.addEventListener('beforeunload', cancelFallback);
 
   if (readSession(SESSION_KEY) !== '1') return;
 
-  var current = stateIndex();
-  if (current == null && navType() !== 'back_forward') {
-    current = history.length - 1;
-    if (current < 0) current = 0;
-    stamp(current);
-  } else if (current != null) {
-    writeSession(INDEX_KEY, String(current));
+  function resolveIndex() {
+    var stamped = stateIndex();
+    if (stamped != null) return stamped;
+    var prevIdx = parseInt(readSession(INDEX_KEY) || '', 10);
+    var prevLen = parseInt(readSession(LENGTH_KEY) || '', 10);
+    var len = history.length;
+    if (!freshLaunch && !isNaN(prevIdx) && !isNaN(prevLen)) {
+      if (len === prevLen) return prevIdx;
+      if (len === prevIdx + 2 || len === prevLen + 1) return prevIdx + 1;
+    }
+    if (navType() === 'back_forward' && !isNaN(prevIdx)) return prevIdx;
+    if (len < 1) return 0;
+    return len - 1;
   }
+
+  var current = resolveIndex();
+  if (current == null) current = Math.max(0, history.length - 1);
+  var launcher = launcherIndex();
+  if (launcher != null && current < launcher) current = launcher;
+  stamp(current);
+  if (freshLaunch || readSession(ROOT_KEY) == null) writeSession(ROOT_KEY, String(current));
 
   var origPush = history.pushState;
   var origReplace = history.replaceState;
   history.pushState = function (state, title, url) {
+    var prev = stateIndex();
     var result = origPush.call(history, state, title, url);
-    var idx = history.length - 1;
+    var idx = prev != null ? prev + 1 : history.length - 1;
     if (idx < 0) idx = 0;
     var next = cloneState(history.state);
     next.popcornWebosAbs = idx;
     try { origReplace.call(history, next, '', location.href); } catch (e) {}
-    writeSession(INDEX_KEY, String(idx));
+    saveSnapshot(idx);
     return result;
   };
   history.replaceState = function (state, title, url) {
@@ -174,38 +230,55 @@
     var next = cloneState(state);
     if (idx != null) next.popcornWebosAbs = idx;
     var result = origReplace.call(history, next, title, url);
-    if (idx != null) writeSession(INDEX_KEY, String(idx));
+    if (idx != null) saveSnapshot(idx);
     return result;
   };
 
-  function launcherIndex() {
-    var raw = readSession(LAUNCHER_IDX_KEY);
-    var idx = parseInt(raw || '', 10);
-    return isNaN(idx) ? null : idx;
-  }
+  try {
+    var origLocationReplace = window.location.replace.bind(window.location);
+    window.location.replace = function (url) {
+      var idx = stateIndex();
+      if (idx != null) saveSnapshot(idx);
+      return origLocationReplace(url);
+    };
+  } catch (e) {}
 
   window.__popcornWebosFirstEntry = function () {
-    var launcher = launcherIndex();
     var idx = stateIndex();
-    if (launcher == null || idx == null) return false;
-    return idx === launcher + 1;
+    var root = parseInt(readSession(ROOT_KEY) || '', 10);
+    var launch = launcherIndex();
+    if (idx == null) return false;
+    if (!isNaN(root) && idx === root) return true;
+    if (launch != null && idx === launch + 1) return true;
+    return false;
   };
 
   window.__popcornReturnToLauncher = function () {
-    var launcher = launcherIndex();
+    var launch = launcherIndex();
     var idx = stateIndex();
-    if (launcher == null || idx == null || idx <= launcher) {
+    writeSession(RETURN_KEY, '1');
+    window.__popcornWebosReturning = true;
+    if (launch == null || idx == null || idx <= launch) {
       return startWalk();
     }
-    var delta = launcher - idx;
+    var delta = launch - idx;
+    if (delta >= 0) return startWalk();
     try {
       history.go(delta);
     } catch (e) {
       return startWalk();
     }
-    setTimeout(function () {
-      if (location.protocol === 'http:' || location.protocol === 'https:') startWalk();
-    }, 700);
+    cancelFallback();
+    fallbackTimer = setTimeout(function () {
+      fallbackTimer = null;
+      if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+      var now = stateIndex();
+      if (launch != null && now != null && now <= launch) {
+        clearReturnFlags();
+        return;
+      }
+      startWalk();
+    }, JUMP_FALLBACK_MS);
     return true;
   };
 })();
