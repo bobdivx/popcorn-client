@@ -202,6 +202,41 @@ test('la préconfiguration launcher-default.js est proposée tant que l’utilis
   }
 });
 
+test('Ouvrir sans enregistrer conserve l’adresse injectée au lancement suivant', async ({ page, context }) => {
+  const client = await startClient('root');
+  try {
+    const launcher = launcherFile(`window.popcornLauncherDefault = {"clientUrl":"${client.origin}"};`);
+    await page.goto(launcher);
+    await page.waitForSelector('#panel.open');
+    await expect(page.locator('#client-url')).toHaveValue(client.origin);
+    await page.locator('#btn-open').click();
+    await page.waitForURL((url) => url.href.startsWith(client.origin), { timeout: 15000 });
+
+    const relaunch = await context.newPage();
+    await relaunch.goto(launcher);
+    await relaunch.waitForURL((url) => url.href.startsWith(client.origin), { timeout: 15000 });
+    expect(relaunch.url().startsWith(client.origin)).toBe(true);
+    await relaunch.close();
+  } finally {
+    await client.close();
+  }
+});
+
+test('une installation déjà utilisée sans adresse enregistrée reprend l’adresse injectée', async ({ page }) => {
+  const client = await startClient('root');
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem('webos_launcher_choice_done', '1');
+      localStorage.removeItem('webos_local_client_url');
+    });
+    await page.goto(launcherFile(`window.popcornLauncherDefault = {"clientUrl":"${client.origin}"};`));
+    await page.waitForURL((url) => url.href.startsWith(client.origin), { timeout: 15000 });
+    expect(page.url().startsWith(client.origin)).toBe(true);
+  } finally {
+    await client.close();
+  }
+});
+
 test('après un retour, rouvrir le client ne renvoie pas au lanceur', async ({ page }) => {
   const client = await startClient('root');
   try {

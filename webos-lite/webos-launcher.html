@@ -386,12 +386,15 @@
     function resetDefault() {
       try {
         localStorage.removeItem(STORAGE_KEY);
-        localStorage.setItem(LAST_CHOICE_KEY, 'cloud');
+        localStorage.setItem(LAST_CHOICE_KEY, packagedDefault ? 'local' : 'cloud');
       } catch (e) {}
-      input.value = DEFAULT_URL;
-      savedInputValue = DEFAULT_URL;
-      currentEl.textContent = 'Adresse actuelle : ' + DEFAULT_URL;
-      setStatus('Adresse réinitialisée : client hébergé par défaut.', 'ok');
+      var fallback = packagedDefault || DEFAULT_URL;
+      input.value = fallback;
+      savedInputValue = fallback;
+      currentEl.textContent = 'Adresse actuelle : ' + fallback;
+      setStatus(packagedDefault
+        ? 'Adresse réinitialisée : adresse proposée par le serveur.'
+        : 'Adresse réinitialisée : client hébergé par défaut.', 'ok');
     }
 
     document.getElementById('btn-save').onclick = saveAndOpen;
@@ -430,7 +433,7 @@
         if (el && el.tagName === 'BUTTON') el.click();
         ev.preventDefault();
       } else if (key === 461) {
-        input.value = savedInputValue || readSaved() || DEFAULT_URL;
+        input.value = savedInputValue || targetUrl();
         setStatus('Modification annulée.', '');
         ev.preventDefault();
       }
@@ -448,6 +451,7 @@
 
     function start() {
       launcherHistoryIndex();
+      packagedDefault = readPackagedDefault();
       if (revisited() || wantsConfigure()) {
         showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
         return;
@@ -456,7 +460,6 @@
         startProbe(targetUrl());
         return;
       }
-      packagedDefault = readPackagedDefault();
       showPanel(packagedDefault
         ? 'Première ouverture : l’adresse proposée par le serveur est présélectionnée. Validez ou modifiez-la.'
         : 'Première ouverture : le client hébergé est présélectionné. Validez ou indiquez l’adresse de votre NAS.', '');
