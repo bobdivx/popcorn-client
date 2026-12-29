@@ -1,7 +1,8 @@
 /**
-import { replaceWebosAware } from '../webos/mark-history-replace';
  * Utilitaires de navigation qui préservent le port dans les URLs
  */
+
+import { replaceWebosAware } from '../webos/mark-history-replace';
 
 // Protection contre les redirections multiples
 let lastRedirect: { path: string; timestamp: number } | null = null;

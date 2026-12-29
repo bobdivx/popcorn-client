@@ -74,6 +74,8 @@
   }
 
   var freshLaunch = stripMarker();
+  var replacingOnLoad = readSession(REPLACE_KEY) === '1';
+  clearSession(REPLACE_KEY);
 
   function navType() {
     try {
@@ -198,9 +200,7 @@
     var prevLen = parseInt(readSession(LENGTH_KEY) || '', 10);
     var len = history.length;
     if (!freshLaunch && !isNaN(prevIdx) && !isNaN(prevLen)) {
-      var replacing = readSession(REPLACE_KEY) === '1';
-      clearSession(REPLACE_KEY);
-      if (replacing || (len === prevLen && len > prevIdx + 2)) return prevIdx;
+      if (replacingOnLoad || (len === prevLen && len > prevIdx + 2)) return prevIdx;
       if (len === prevIdx + 2) return prevIdx + 1;
     }
     if (navType() === 'back_forward' && !isNaN(prevIdx)) return prevIdx;
