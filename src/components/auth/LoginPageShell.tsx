@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { animate, stagger } from 'motion';
 import LoginForm from '../LoginForm';
+import WebOSClientAddressCard from '../settings/WebOSClientAddressCard';
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return false;
@@ -78,6 +79,10 @@ export default function LoginPageShell({ serverLinkLabel }: { serverLinkLabel: s
         >
           {serverLinkLabel}
         </a>
+      </div>
+
+      <div data-login-item className="mt-8 w-full max-w-xl relative z-10">
+        <WebOSClientAddressCard />
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 /**
  * Normalisation de l'adresse du client saisie sur TV LG.
- * Accepte un domaine HTTPS, une adresse HTTP LAN, ou une IP nue (port 4325).
+ * Accepte un domaine HTTPS, une adresse HTTP LAN, une IP nue (port 4325)
+ * ou un nom d'hôte avec port (`nas.local:4325`, `monnas:4325`).
  * N'accepte que http/https, refuse les identifiants et les jetons dans l'URL.
  */
 
@@ -11,6 +12,7 @@ export type ClientAddressParse =
   | { ok: false; error: string };
 
 const TOKEN_KEYS = ['access_token', 'refresh_token', 'token', 'jwt', 'authorization', 'password', 'sso_ticket'];
+const DANGEROUS_SCHEME = /^(javascript|data|file|blob|about|ftp|ws|wss):/i;
 
 function isIPv4(value: string): boolean {
   const m = value.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -21,8 +23,28 @@ function isIPv4(value: string): boolean {
   });
 }
 
-function looksLikeHostPort(value: string): boolean {
-  return /^[a-zA-Z0-9.-]+:\d{1,5}$/.test(value) || isIPv4(value.split(':')[0] || '');
+function hasUrlScheme(value: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) || DANGEROUS_SCHEME.test(value);
+}
+
+function splitHostPort(value: string): { host: string; port: string } {
+  const m = value.match(/^(.+):(\d{1,5})$/);
+  if (!m) return { host: value, port: '' };
+  return { host: m[1], port: m[2] };
+}
+
+/** Nom ou IP du réseau local : on propose HTTP, schéma habituel d'une install NAS. */
+export function isLanLikeHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, '');
+  if (!host) return false;
+  if (isIPv4(host)) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true;
+  if (!host.includes('.')) return true;
+  return false;
+}
+
+function defaultSchemeFor(host: string): 'http' | 'https' {
+  return isLanLikeHost(host) ? 'http' : 'https';
 }
 
 /**
@@ -37,15 +59,15 @@ export function parseClientAddress(input: string | null | undefined): ClientAddr
   }
 
   let candidate = raw;
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
-    if (isIPv4(candidate)) {
-      candidate = `http://${candidate}:${DEFAULT_LAN_CLIENT_PORT}`;
-    } else if (looksLikeHostPort(candidate) && isIPv4(candidate.split(':')[0] || '')) {
-      candidate = `http://${candidate}`;
-    } else if (candidate.includes(':') && /^\d+\.\d+\.\d+\.\d+:\d+$/.test(candidate)) {
-      candidate = `http://${candidate}`;
+  if (!hasUrlScheme(candidate)) {
+    const { host, port } = splitHostPort(candidate);
+    const scheme = defaultSchemeFor(host);
+    if (isIPv4(host) && !port) {
+      candidate = `${scheme}://${host}:${DEFAULT_LAN_CLIENT_PORT}`;
+    } else if (isLanLikeHost(host) && !port && !isIPv4(host)) {
+      candidate = `${scheme}://${host}:${DEFAULT_LAN_CLIENT_PORT}`;
     } else {
-      candidate = `https://${candidate}`;
+      candidate = `${scheme}://${candidate}`;
     }
   }
 
@@ -71,6 +93,5 @@ export function parseClientAddress(input: string | null | undefined): ClientAddr
     return { ok: false, error: 'Adresse invalide.' };
   }
 
-  const origin = url.origin;
-  return { ok: true, url: origin };
+  return { ok: true, url: url.origin };
 }

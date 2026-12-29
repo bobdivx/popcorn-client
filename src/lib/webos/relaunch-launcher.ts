@@ -1,42 +1,47 @@
 /**
- * Relance le lanceur LG Lite pour modifier l'adresse du client.
- * Le lanceur (fichier local de l'app) et le client distant ont des stockages séparés :
- * le client ne peut pas écrire l'adresse enregistrée par le lanceur.
+ * Retour du client distant vers le lanceur LG Lite.
+ * Le lanceur ouvre le client avec location.assign : l'historique permet de revenir.
+ * window.name transporte l'adresse choisie, car les deux pages n'ont pas le même stockage.
+ * On ne s'appuie pas sur Luna depuis l'origine distante.
  */
 import { isWebOSTV } from '../utils/device-detection';
+import { parseClientAddress } from './client-address';
 
-export const WEBOS_LITE_APP_ID = 'com.popcorn.client.webos';
+export const WEBOS_LAUNCHER_WINDOW_NAME = 'popcorn-webos-launcher';
+export const WEBOS_LAUNCHER_SESSION_KEY = 'popcorn_webos_from_launcher';
+export const WEBOS_LAUNCHER_HISTORY_KEY = 'popcorn_webos_entry_history_len';
+export const WEBOS_HANDOFF_SOURCE = 'popcorn-webos-client';
 
-type PalmBridge = {
-  call: (uri: string, params: string) => void;
-  onservicecallback?: (msg: string) => void;
-};
-
-function palmBridge(): PalmBridge | null {
-  try {
-    const Ctor = (window as unknown as { PalmServiceBridge?: new () => PalmBridge }).PalmServiceBridge;
-    if (!Ctor) return null;
-    return new Ctor();
-  } catch {
-    return null;
-  }
+export interface WebOSLauncherHandoff {
+  source: typeof WEBOS_HANDOFF_SOURCE;
+  clientUrl: string;
+  configure: boolean;
 }
 
-function lunaCall(uri: string, params: Record<string, unknown>): boolean {
-  const bridge = palmBridge();
-  if (!bridge) return false;
+export function stampWebOSLauncherSession(): void {
+  if (typeof window === 'undefined') return;
   try {
-    bridge.call(uri, JSON.stringify(params));
-    (window as unknown as { __popcornLunaBridge?: PalmBridge }).__popcornLunaBridge = bridge;
-    return true;
+    if (window.name === WEBOS_LAUNCHER_WINDOW_NAME || window.name.indexOf(WEBOS_HANDOFF_SOURCE) !== -1) {
+      sessionStorage.setItem(WEBOS_LAUNCHER_SESSION_KEY, '1');
+    }
+    if (!sessionStorage.getItem(WEBOS_LAUNCHER_HISTORY_KEY)) {
+      sessionStorage.setItem(WEBOS_LAUNCHER_HISTORY_KEY, String(window.history.length));
+    }
   } catch {
-    return false;
+    // ignore
   }
 }
 
 /** true si la page tourne dans l'app LG Lite (WebView webOS, origine distante). */
 export function isWebOSLiteRuntime(): boolean {
   if (typeof window === 'undefined') return false;
+  stampWebOSLauncherSession();
+  try {
+    if (sessionStorage.getItem(WEBOS_LAUNCHER_SESSION_KEY) === '1') return true;
+  } catch {
+    // ignore
+  }
+  if (window.name === WEBOS_LAUNCHER_WINDOW_NAME) return true;
   if (!isWebOSTV()) return false;
   const proto = window.location?.protocol || '';
   const host = (window.location?.hostname || '').toLowerCase();
@@ -45,24 +50,44 @@ export function isWebOSLiteRuntime(): boolean {
   return true;
 }
 
+export function buildLauncherHandoff(clientUrl: string): WebOSLauncherHandoff | null {
+  const parsed = parseClientAddress(clientUrl);
+  if (!parsed.ok) return null;
+  return { source: WEBOS_HANDOFF_SOURCE, clientUrl: parsed.url, configure: true };
+}
+
 /**
- * Ferme puis relance l'app Lite avec configure=true pour afficher l'écran d'adresse.
- * Retourne false si l'API webOS n'est pas disponible.
+ * Remet l'adresse au lanceur et revient en arrière dans l'historique.
+ * Retourne false si le retour n'est pas possible.
  */
+export function handoffClientAddressToLauncher(clientUrl: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const handoff = buildLauncherHandoff(clientUrl);
+  if (!handoff) return false;
+  try {
+    window.name = JSON.stringify(handoff);
+  } catch {
+    return false;
+  }
+  try {
+    stampWebOSLauncherSession();
+    const entry = Number(sessionStorage.getItem(WEBOS_LAUNCHER_HISTORY_KEY) || '0');
+    if (entry > 1) {
+      window.history.go(entry - window.history.length - 1);
+      return true;
+    }
+    if (window.history.length > 1) {
+      window.history.back();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Conservé pour les anciens appels : même mécanisme de retour, sans Luna. */
 export function relaunchWebOSLauncherForAddress(): boolean {
   if (typeof window === 'undefined') return false;
-  const launched = lunaCall('luna://com.webos.applicationManager/launch', {
-    id: WEBOS_LITE_APP_ID,
-    params: { configure: true },
-  });
-  if (!launched) return false;
-  window.setTimeout(() => {
-    lunaCall('luna://com.webos.applicationManager/close', { id: WEBOS_LITE_APP_ID });
-    try {
-      window.close();
-    } catch {
-      // ignore
-    }
-  }, 250);
-  return true;
+  return handoffClientAddressToLauncher(window.location.origin);
 }

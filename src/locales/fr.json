@@ -2243,10 +2243,12 @@
       "point4": "Le backend Rust utilise le port 3000 par défaut (configurable via BACKEND_PORT)"
     },
     "webosClientAddress": {
-      "title": "Adresse du client sur la TV",
-      "description": "L’application LG ouvre {url} par défaut. Le lanceur de la TV et ce client n’ont pas le même stockage : le bouton rouvre le lanceur pour changer l’adresse (client hébergé ou NAS, port 4325).",
-      "action": "Changer l’adresse du client",
-      "unavailable": "Impossible de rouvrir le lanceur depuis cette page. Fermez l’application Popcornn sur la TV, puis rouvrez-la : l’écran d’adresse s’affiche si le client enregistré ne répond pas. Sinon, réinstallez l’application LG Lite à jour."
+      "title": "Adresse du client",
+      "description": "Cette TV ouvre {url} par défaut. Pour utiliser le client de votre NAS, indiquez son adresse, par exemple 192.168.1.20.",
+      "field": "Adresse du client",
+      "placeholder": "https://client-popcornn.jeser.app ou 192.168.1.20",
+      "action": "Enregistrer et revenir au choix d’adresse",
+      "unavailable": "Impossible de revenir à l’écran d’adresse. Fermez l’application Popcornn, puis rouvrez-la."
     }
   },
   "indexerDefinitionsManager": {

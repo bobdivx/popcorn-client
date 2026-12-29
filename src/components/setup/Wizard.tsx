@@ -27,6 +27,7 @@ import { WIZARD_THEME_CSS } from './wizardTheme';
 import { syncFieldToCloud } from '../../lib/utils/cloud-sync';
 import { getBackendUrl } from '../../lib/backend-config.js';
 import { hasPendingSsoReturn, initNativeSsoListener } from '../../lib/auth/native-sso';
+import WebOSClientAddressCard from '../settings/WebOSClientAddressCard';
 
 // Coche fine (style éditorial) pour les étapes terminées
 function CheckIcon() {
@@ -565,6 +566,10 @@ export default function Wizard() {
                 <div class="wz-alert__body">{success}</div>
               </div>
             )}
+
+            <div class="mb-6">
+              <WebOSClientAddressCard />
+            </div>
 
             {/* Contenu animé selon la direction */}
             <div

@@ -7,6 +7,9 @@ describe('parseClientAddress', () => {
     expect(parseClientAddress('http://192.168.1.20:4325')).toEqual({ ok: true, url: 'http://192.168.1.20:4325' });
     expect(parseClientAddress('192.168.1.20')).toEqual({ ok: true, url: 'http://192.168.1.20:4325' });
     expect(parseClientAddress('192.168.1.20:4325')).toEqual({ ok: true, url: 'http://192.168.1.20:4325' });
+    expect(parseClientAddress('nas.local:4325')).toEqual({ ok: true, url: 'http://nas.local:4325' });
+    expect(parseClientAddress('monnas:4325')).toEqual({ ok: true, url: 'http://monnas:4325' });
+    expect(parseClientAddress('nas.local')).toEqual({ ok: true, url: 'http://nas.local:4325' });
   });
 
   it('refuse un schéma interdit, un identifiant ou un jeton', () => {
