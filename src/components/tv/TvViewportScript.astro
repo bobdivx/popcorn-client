@@ -28,13 +28,21 @@
         typeof w.PalmSystem !== 'undefined' ||
         typeof w.webOS !== 'undefined'
       ) return;
-      if (!/Android/i.test(ua)) return;
+      var hisense = /VIDAA|Hisense/i.test(ua)
+        || typeof w.Hisense_GetDeviceID === 'function'
+        || typeof w.Hisense_GetFirmWareVersion === 'function';
+      // VIDAA Linux expose souvent déjà ~1920 CSS px ; les modèles Android Hisense non.
+      if (!/Android/i.test(ua) && !hisense) return;
+      if (!/Android/i.test(ua) && hisense) {
+        // Laisser le viewport natif si déjà large (comme webOS).
+        if ((w.innerWidth || 0) >= 1600) return;
+      }
       var noTouch = (navigator.maxTouchPoints || 0) === 0;
       var nativeTv = /PopcornnTV/i.test(ua); // ajouté par l'app Android sur TV (UiModeManager)
       var uaTv = /Android.*TV|TV.*Android|GoogleTV|Google TV|Chromecast|FireTV|AFT[A-Z]|SHIELD|BRAVIA/i.test(ua);
       var forced = location.search.indexOf('tv=1') !== -1;
       var remoteOnly = noTouch && !!w.matchMedia && w.matchMedia('(pointer: none)').matches;
-      if (!nativeTv && !forced && !uaTv && !remoteOnly) return;
+      if (!nativeTv && !forced && !uaTv && !remoteOnly && !hisense) return;
 
       var DESIGN_W = 1920;
       var state = w.__popcornnTvViewport;

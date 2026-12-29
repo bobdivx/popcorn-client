@@ -35,6 +35,14 @@ export function swrPolicyFor(endpoint: string, method?: string): SwrPolicy | nul
   if (ep.startsWith('/api/discover/sliders')) return null;
   if (/^\/api\/discover\/(movie|tv)\/\d+/.test(ep)) return { fresh: 6 * HOUR, maxAge: 7 * DAY };
   if (ep.startsWith('/api/discover/')) return { fresh: 30 * MIN, maxAge: 3 * DAY };
+  // Lectures d'accueil souvent lancées deux fois au montage (bibliothèque, reprise, santé).
+  if (ep === '/library' || ep.startsWith('/library?')) return { fresh: 45 * SEC, maxAge: 10 * MIN };
+  if (ep.startsWith('/api/resume-watching')) return { fresh: 15 * SEC, maxAge: 10 * MIN };
+  if (ep.startsWith('/api/watched-movies')) return { fresh: 30 * SEC, maxAge: 10 * MIN };
+  if (ep.startsWith('/api/requests')) return { fresh: 30 * SEC, maxAge: 10 * MIN };
+  if (ep.startsWith('/api/client/health')) return { fresh: 8 * SEC, maxAge: 30 * SEC };
+  if (ep.startsWith('/api/sync/status')) return { fresh: 5 * SEC, maxAge: 30 * SEC };
+  if (ep.startsWith('/api/client/torrents')) return { fresh: 4 * SEC, maxAge: 30 * SEC };
   return null;
 }
 
@@ -227,18 +235,26 @@ function store(key: string, endpoint: string, v: ApiResponse<unknown>): Entry {
 function network<T>(key: string, endpoint: string, run: () => Promise<ApiResponse<T>>): Promise<ApiResponse<T>> {
   const pending = inflight.get(key) as Promise<ApiResponse<T>> | undefined;
   if (pending) return pending;
-  const p = run().then(
+  // Poser la promesse AVANT de lancer le réseau : deux appelants concurrents (idbGet asynchrone)
+  // ne doivent pas partir tous les deux.
+  let resolve!: (v: ApiResponse<T>) => void;
+  let reject!: (e: unknown) => void;
+  const p = new Promise<ApiResponse<T>>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  inflight.set(key, p as Promise<ApiResponse<unknown>>);
+  run().then(
     (res) => {
       inflight.delete(key);
       if (res && res.success) store(key, endpoint, res as ApiResponse<unknown>);
-      return res;
+      resolve(res);
     },
     (err) => {
       inflight.delete(key);
-      throw err;
-    }
+      reject(err);
+    },
   );
-  inflight.set(key, p as Promise<ApiResponse<unknown>>);
   return p;
 }
 
@@ -254,6 +270,8 @@ export async function swrRequest<T>(
 ): Promise<ApiResponse<T>> {
   if (disabled()) return run();
   installListeners();
+  const inflightHit = inflight.get(key) as Promise<ApiResponse<T>> | undefined;
+  if (inflightHit) return inflightHit;
   const now = Date.now();
   let e: Entry | null | undefined = mem.get(key);
   if (!e) {
