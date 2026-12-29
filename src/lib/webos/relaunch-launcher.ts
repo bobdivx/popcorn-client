@@ -38,8 +38,8 @@ export function isWebOSLiteRuntime(): boolean {
 
 export function returnToWebOSLauncher(): boolean {
   if (typeof window === 'undefined') return false;
-  const walk = (window as unknown as { __popcornReturnToLauncher?: () => boolean }).__popcornReturnToLauncher;
-  if (typeof walk === 'function') return walk();
+  const jump = (window as unknown as { __popcornReturnToLauncher?: () => boolean }).__popcornReturnToLauncher;
+  if (typeof jump === 'function') return jump();
   try {
     sessionStorage.setItem('popcorn_webos_returning', '1');
     window.history.back();

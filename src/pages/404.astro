@@ -10,6 +10,7 @@ import '../styles/global.css';
 <html lang="fr" data-theme="dark" class="overflow-hidden">
   <head>
     <meta charset="UTF-8" />
+    <script is:inline src="/webos-lite-history.js"></script>
     <script is:inline>
       (function(){try{var s=localStorage.getItem('popcorn_client_user_preferences');var t='dark';if(s){var p=JSON.parse(s);t=p.theme||'auto';}if(t==='auto'){var h=new Date().getHours();t=(h>=7&&h<20)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}})();
     </script>
@@ -28,6 +29,7 @@ import '../styles/global.css';
           var pathname = window.location.pathname || '';
 
           // /player/<id>  -> /torrents?slug=<id>
+          if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
           var mPlayer = pathname.match(/^\/player\/(.+)$/);
           if (mPlayer && mPlayer[1]) {
             window.location.replace('/torrents?slug=' + encodeURIComponent(mPlayer[1]));

@@ -1,14 +1,22 @@
 ---
 // Redirection /movies → /films pour compatibilité
 ---
-<script>
-  try {
-    if (sessionStorage.getItem('popcorn_webos_returning') === '1') {
-      // Le script d'historique ramène déjà vers le lanceur.
-    } else {
-      window.location.href = '/films';
-    }
-  } catch (e) {
-    window.location.href = '/films';
-  }
-</script>
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <script is:inline src="/webos-lite-history.js"></script>
+    <title>Popcornn</title>
+  </head>
+  <body>
+    <script is:inline>
+      try {
+        if (sessionStorage.getItem('popcorn_webos_returning') !== '1') {
+          window.location.href = '/films';
+        }
+      } catch (e) {
+        window.location.href = '/films';
+      }
+    </script>
+  </body>
+</html>

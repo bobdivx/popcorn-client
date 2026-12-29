@@ -93,6 +93,7 @@ async function waitForClient(page: import('@playwright/test').Page, path: string
   await expect(page.locator('#path')).toHaveText(path, { timeout: 15000 });
   expect(page.url().startsWith('http://127.0.0.1:')).toBe(true);
   expect(page.url()).not.toContain('popcorn_webos_lite');
+  expect(page.url()).not.toContain('popcorn_webos_idx');
 }
 
 test('un démarrage neuf ouvre le client en plein écran', async ({ page }) => {
@@ -189,6 +190,25 @@ test('la préconfiguration launcher-default.js est proposée tant que l’utilis
     await page.waitForSelector('#panel.open');
     await expect(page.locator('#client-url')).toHaveValue(client.origin);
     await expect(page.locator('#status')).toContainText('proposée par le serveur');
+  } finally {
+    await client.close();
+  }
+});
+
+test('après un retour, rouvrir le client ne renvoie pas au lanceur', async ({ page }) => {
+  const client = await startClient('root');
+  try {
+    await openConfiguredLauncher(page, client.origin);
+    await waitForClient(page, '/');
+    await page.locator('#return').click();
+    await page.waitForSelector('#panel.open', { timeout: 10000 });
+    await page.locator('#btn-open').click();
+    await waitForClient(page, '/');
+    await page.waitForTimeout(1200);
+    expect(page.url().startsWith('http://127.0.0.1:')).toBe(true);
+    await page.locator('#return').click();
+    await page.waitForSelector('#panel.open', { timeout: 10000 });
+    expect(page.url().startsWith('file:')).toBe(true);
   } finally {
     await client.close();
   }

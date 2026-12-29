@@ -72,6 +72,8 @@
     var FIRST_CHOICE_KEY = 'webos_launcher_choice_done';
     var OPENED_KEY = 'webos_launcher_opened_client';
     var CLIENT_MARKER = 'popcorn_webos_lite';
+    var LAUNCHER_IDX_KEY = 'webos_launcher_history_index';
+    var LAUNCHER_IDX_PARAM = 'popcorn_webos_idx';
     var PROBE_MS = 5000;
     var PROBE_ASSETS = ['/apple-touch-icon.png', '/popcorn_logo.png', '/favicon.svg'];
     var packagedDefault = '';
@@ -266,9 +268,24 @@
       try { window.close(); } catch (e2) {}
     }
 
+    function launcherHistoryIndex() {
+      try {
+        var stored = sessionStorage.getItem(LAUNCHER_IDX_KEY);
+        if (stored != null && stored !== '') {
+          var kept = parseInt(stored, 10);
+          if (!isNaN(kept) && kept >= 0) return kept;
+        }
+      } catch (e) {}
+      var idx = 0;
+      try { idx = history.length - 1; } catch (e2) { idx = 0; }
+      if (idx < 0) idx = 0;
+      try { sessionStorage.setItem(LAUNCHER_IDX_KEY, String(idx)); } catch (e3) {}
+      return idx;
+    }
+
     function markedClientUrl(url) {
       var base = String(url || '').replace(/\/$/, '');
-      return base + '/?' + CLIENT_MARKER + '=1';
+      return base + '/?' + CLIENT_MARKER + '=1&' + LAUNCHER_IDX_PARAM + '=' + launcherHistoryIndex();
     }
 
     function openUrl(url) {
@@ -430,6 +447,7 @@
     }
 
     function start() {
+      launcherHistoryIndex();
       if (revisited() || wantsConfigure()) {
         showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
         return;

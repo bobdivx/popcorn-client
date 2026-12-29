@@ -5,10 +5,10 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <script is:inline src="/webos-lite-history.js"></script>
     <meta name="robots" content="noindex" />
-    <meta http-equiv="refresh" content="0; url=/settings/" />
     <title>Popcornn</title>
-    <script is:inline>location.replace('/settings/');</script>
+    <script is:inline>if (sessionStorage.getItem('popcorn_webos_returning') !== '1') location.replace('/settings/');</script>
   </head>
   <body style="background:#0c0d10;color:#fff;font-family:system-ui,sans-serif">
     <p><a href="/settings/" style="color:#f2545b">Paramètres</a></p>

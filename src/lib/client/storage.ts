@@ -371,6 +371,24 @@ export class TokenManager {
   }
 }
 
+/** Efface sessionStorage en conservant les clés popcorn_webos_* du lanceur LG. */
+export function clearSessionStoragePreservingWebos(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const kept: Record<string, string> = {};
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (!key || key.indexOf('popcorn_webos_') !== 0) continue;
+      const value = sessionStorage.getItem(key);
+      if (value != null) kept[key] = value;
+    }
+    sessionStorage.clear();
+    for (const key of Object.keys(kept)) sessionStorage.setItem(key, kept[key]);
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Vide le localStorage (préfixe popcorn_client_), les tokens, l'utilisateur et la config backend,
  * puis supprime les cookies du domaine. À appeler à l'entrée du wizard setup pour repartir de zéro.
@@ -388,11 +406,7 @@ export function clearStorageAndCookiesForSetup(): void {
 
   clearAllBackendStorage();
 
-  try {
-    sessionStorage.clear();
-  } catch {
-    // ignore
-  }
+  clearSessionStoragePreservingWebos();
 
   // Cookies : expire chaque cookie lisible pour le domaine actuel
   try {
