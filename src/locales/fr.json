@@ -2244,10 +2244,10 @@
     },
     "webosClientAddress": {
       "title": "Adresse du client",
-      "description": "Cette TV ouvre {url} par défaut. Pour utiliser le client de votre NAS, indiquez son adresse, par exemple 192.168.1.20.",
+      "description": "Cette TV ouvre {url} par défaut. Pour changer de client, revenez à l’écran d’adresse de l’application.",
       "field": "Adresse du client",
       "placeholder": "https://client-popcornn.jeser.app ou 192.168.1.20",
-      "action": "Enregistrer et revenir au choix d’adresse",
+      "action": "Changer l'adresse du client",
       "unavailable": "Impossible de revenir à l’écran d’adresse. Fermez l’application Popcornn, puis rouvrez-la."
     }
   },

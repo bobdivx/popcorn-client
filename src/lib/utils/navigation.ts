@@ -23,6 +23,11 @@ export function redirectTo(path: string): void {
   if (typeof window === 'undefined') {
     return;
   }
+  try {
+    if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
+  } catch {
+    // ignore
+  }
   
   // S'assurer que le chemin commence par /
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;

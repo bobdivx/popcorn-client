@@ -9,38 +9,51 @@ const tracker = readFileSync(resolve('public/webos-lite-history.js'), 'utf8');
 const launcherHtml = readFileSync(resolve('webos-lite/webos-launcher.html'), 'utf8');
 const png = readFileSync(resolve('public/apple-touch-icon.png'));
 
-function clientPage(kind: 'app' | 'missing'): string {
-  if (kind === 'missing') return `<!DOCTYPE html><html><body>absent</body></html>`;
+type ClientMode = 'redirect' | 'root' | 'missing';
+
+function clientPage(mode: ClientMode): string {
+  if (mode === 'missing') return `<!DOCTYPE html><html><body>absent</body></html>`;
+  const redirect = mode === 'redirect'
+    ? `if (!window.__popcornWebosReturning && (location.pathname === '/' || location.pathname === '/index.html')) location.href = '/login';`
+    : '';
   return `<!DOCTYPE html><html><head>
     <script>${tracker}</script>
   </head><body>
     <p id="path"></p>
     <a id="to-settings" href="/settings">settings</a>
     <a id="to-other" href="/other">other</a>
-    <button id="save">save</button>
+    <button id="spa">spa</button>
+    <button id="return">return</button>
     <button id="tv-back">back</button>
     <script>
-      document.getElementById('path').textContent = location.pathname;
-      if (location.pathname === '/' || location.pathname === '/index.html') {
-        location.href = '/login';
-      }
-      document.getElementById('save').onclick = function () {
-        window.__popcornReturnToLauncher(location.origin);
+      document.getElementById('path').textContent = location.pathname + location.search;
+      ${redirect}
+      document.getElementById('spa').onclick = function () {
+        history.pushState({ spa: true }, '', '/spa');
+        document.getElementById('path').textContent = location.pathname;
+      };
+      document.getElementById('return').onclick = function () {
+        window.__popcornReturnToLauncher();
       };
       document.getElementById('tv-back').onclick = function () {
-        var path = location.pathname.replace(/\\/$/, '') || '/';
-        if (path === '/' || path === '/login') window.__popcornShowLauncher();
-        else history.back();
+        if (window.__popcornWebosFirstEntry && window.__popcornWebosFirstEntry()) {
+          window.__popcornReturnToLauncher();
+          return;
+        }
+        history.back();
       };
+      window.addEventListener('popstate', function () {
+        document.getElementById('path').textContent = location.pathname;
+      });
     </script>
   </body></html>`;
 }
 
-async function startClient(kind: 'app' | 'missing' = 'app'): Promise<{ origin: string; close: () => Promise<void> }> {
+async function startClient(mode: ClientMode = 'redirect'): Promise<{ origin: string; close: () => Promise<void> }> {
   const server = createServer((req, res) => {
     const url = req.url || '/';
     if (url.indexOf('/apple-touch-icon.png') === 0 || url.indexOf('/popcorn_logo.png') === 0 || url.indexOf('/favicon.svg') === 0) {
-      if (kind === 'missing') {
+      if (mode === 'missing') {
         res.writeHead(404);
         res.end('no');
         return;
@@ -50,7 +63,7 @@ async function startClient(kind: 'app' | 'missing' = 'app'): Promise<{ origin: s
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(clientPage(kind));
+    res.end(clientPage(mode));
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
   const port = (server.address() as { port: number }).port;
@@ -76,77 +89,101 @@ async function openConfiguredLauncher(page: import('@playwright/test').Page, cli
   await page.goto(launcherFile());
 }
 
-function clientFrame(page: import('@playwright/test').Page) {
-  return page.frameLocator('#client-frame');
+async function waitForClient(page: import('@playwright/test').Page, path: string) {
+  await expect(page.locator('#path')).toHaveText(path, { timeout: 15000 });
+  expect(page.url().startsWith('http://127.0.0.1:')).toBe(true);
+  expect(page.url()).not.toContain('popcorn_webos_lite');
 }
 
-test('utilisateur déconnecté : / redirige vers /login puis l’enregistrement revient au lanceur', async ({ page }) => {
-  const client = await startClient('app');
+test('un démarrage neuf ouvre le client en plein écran', async ({ page }) => {
+  const client = await startClient('root');
   try {
     await openConfiguredLauncher(page, client.origin);
-    await clientFrame(page).locator('#path').waitFor({ timeout: 15000 });
-    await expect(clientFrame(page).locator('#path')).toHaveText('/login');
-    await clientFrame(page).locator('#save').click();
-    await page.waitForSelector('#panel.open', { timeout: 10000 });
-    expect(page.url().startsWith('file:')).toBe(true);
-    await expect(page.locator('#status')).toContainText('Adresse mise à jour');
+    await waitForClient(page, '/');
+    expect(page.url().startsWith('file:')).toBe(false);
   } finally {
     await client.close();
   }
 });
 
-test('navigation sur plusieurs pages puis enregistrement revient au lanceur', async ({ page }) => {
-  const client = await startClient('app');
+test('utilisateur déconnecté : / redirige vers /login puis le retour ramène au lanceur', async ({ page }) => {
+  const client = await startClient('redirect');
   try {
     await openConfiguredLauncher(page, client.origin);
-    await expect(clientFrame(page).locator('#path')).toHaveText('/login', { timeout: 15000 });
-    await clientFrame(page).locator('#to-settings').click();
-    await expect(clientFrame(page).locator('#path')).toHaveText('/settings');
-    await clientFrame(page).locator('#to-other').click();
-    await expect(clientFrame(page).locator('#path')).toHaveText('/other');
-    await clientFrame(page).locator('#save').click();
+    await waitForClient(page, '/login');
+    await page.locator('#return').click();
     await page.waitForSelector('#panel.open', { timeout: 10000 });
     expect(page.url().startsWith('file:')).toBe(true);
+    await expect(page.locator('#btn-open')).toBeVisible();
+    await expect(page.locator('#btn-quit')).toBeVisible();
+    await expect(page.locator('#client-url')).toBeVisible();
   } finally {
     await client.close();
   }
 });
 
-test('après navigation puis Retour, l’enregistrement revient au lanceur', async ({ page }) => {
-  const client = await startClient('app');
+test('navigations plein écran et SPA, puis avant/arrière, puis retour au lanceur', async ({ page }) => {
+  const client = await startClient('redirect');
   try {
     await openConfiguredLauncher(page, client.origin);
-    await expect(clientFrame(page).locator('#path')).toHaveText('/login', { timeout: 15000 });
-    await clientFrame(page).locator('#to-settings').click();
-    await expect(clientFrame(page).locator('#path')).toHaveText('/settings');
-    await clientFrame(page).locator('#tv-back').click();
-    await expect(clientFrame(page).locator('#path')).toHaveText('/login');
-    await clientFrame(page).locator('#save').click();
-    await page.waitForSelector('#panel.open', { timeout: 10000 });
-    expect(page.url().startsWith('file:')).toBe(true);
-  } finally {
-    await client.close();
-  }
-});
-
-test('Retour depuis la première page client affiche le lanceur sans rouvrir le client', async ({ page }) => {
-  const client = await startClient('app');
-  try {
-    await openConfiguredLauncher(page, client.origin);
-    await expect(clientFrame(page).locator('#path')).toHaveText('/login', { timeout: 15000 });
-    await clientFrame(page).locator('#tv-back').click();
+    await waitForClient(page, '/login');
+    await page.locator('#to-settings').click();
+    await waitForClient(page, '/settings');
+    await page.locator('#to-other').click();
+    await waitForClient(page, '/other');
+    await page.locator('#spa').click();
+    await expect(page.locator('#path')).toHaveText('/spa');
+    await page.goBack();
+    await expect(page.locator('#path')).toHaveText('/other');
+    await page.goForward();
+    await expect(page.locator('#path')).toHaveText('/spa');
+    await page.goBack();
+    await expect(page.locator('#path')).toHaveText('/other');
+    await page.locator('#return').click();
     await page.waitForSelector('#panel.open', { timeout: 10000 });
     expect(page.url().startsWith('file:')).toBe(true);
     await page.waitForTimeout(1200);
-    await expect(page.locator('#client-frame')).not.toHaveClass(/open/);
+    expect(page.url().startsWith('file:')).toBe(true);
+    await expect(page.locator('#panel')).toHaveClass(/open/);
+  } finally {
+    await client.close();
+  }
+});
+
+test('Retour à la racine affiche le panneau et ne rouvre pas le client', async ({ page }) => {
+  const client = await startClient('root');
+  try {
+    await openConfiguredLauncher(page, client.origin);
+    await waitForClient(page, '/');
+    await page.locator('#tv-back').click();
+    await page.waitForSelector('#panel.open', { timeout: 10000 });
+    expect(page.url().startsWith('file:')).toBe(true);
+    await page.waitForTimeout(1500);
+    expect(page.url().startsWith('file:')).toBe(true);
     await expect(page.locator('#btn-quit')).toBeVisible();
+    await expect(page.locator('#panel')).toHaveClass(/open/);
+  } finally {
+    await client.close();
+  }
+});
+
+test('Retour plus loin dans l’app reste dans le client', async ({ page }) => {
+  const client = await startClient('root');
+  try {
+    await openConfiguredLauncher(page, client.origin);
+    await waitForClient(page, '/');
+    await page.locator('#to-settings').click();
+    await waitForClient(page, '/settings');
+    await page.locator('#tv-back').click();
+    await waitForClient(page, '/');
+    expect(page.url().startsWith('http://127.0.0.1:')).toBe(true);
   } finally {
     await client.close();
   }
 });
 
 test('la préconfiguration launcher-default.js est proposée tant que l’utilisateur n’a pas choisi', async ({ page }) => {
-  const client = await startClient('app');
+  const client = await startClient('root');
   try {
     await page.goto(launcherFile(`window.popcornLauncherDefault = {"clientUrl":"${client.origin}"};`));
     await page.waitForSelector('#panel.open');
@@ -164,21 +201,6 @@ test('un hôte en 404 n’est pas considéré comme un client joignable', async 
     await page.waitForSelector('#panel.open', { timeout: 15000 });
     expect(page.url().startsWith('file:')).toBe(true);
     await expect(page.locator('#status')).toContainText('ne répond pas');
-  } finally {
-    await client.close();
-  }
-});
-
-test('le retour au lanceur ne dépend pas de window.name', async ({ page }) => {
-  const client = await startClient('app');
-  try {
-    await openConfiguredLauncher(page, client.origin);
-    await expect(clientFrame(page).locator('#path')).toHaveText('/login', { timeout: 15000 });
-    await page.evaluate(() => { window.name = ''; });
-    await clientFrame(page).locator('#tv-back').click();
-    await page.waitForSelector('#panel.open', { timeout: 10000 });
-    expect(page.url().startsWith('file:')).toBe(true);
-    await expect(page.locator('#client-frame')).not.toHaveClass(/open/);
   } finally {
     await client.close();
   }

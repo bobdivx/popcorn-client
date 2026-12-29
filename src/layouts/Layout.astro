@@ -49,6 +49,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
           window.__POPCORN_DISTRIBUTION__ = storeDistribution;
           try {
             var p = (location.pathname || '/').replace(/\/+$/, '') || '/';
+            if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
             if (p === '/torrents' || p.indexOf('/torrents/') === 0) {
               location.replace('/media' + location.search + location.hash);
               return;

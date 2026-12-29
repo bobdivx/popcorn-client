@@ -137,6 +137,11 @@ export default function IndexRedirect() {
   /** Navigation finale : différée tant que l'intro joue ; l'accueil est pré-rendu dessous. */
   const goTo = useCallback(
     (path: string) => {
+      try {
+        if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
+      } catch {
+        // ignore
+      }
       if (path === '/dashboard' && homeInPlaceRef.current) return;
       if (path === '/dashboard' && canRenderHomeInPlace()) {
         mountHomeInPlace();

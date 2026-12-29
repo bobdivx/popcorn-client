@@ -2,5 +2,13 @@
 // Redirection /movies → /films pour compatibilité
 ---
 <script>
-  window.location.href = '/films';
+  try {
+    if (sessionStorage.getItem('popcorn_webos_returning') === '1') {
+      // Le script d'historique ramène déjà vers le lanceur.
+    } else {
+      window.location.href = '/films';
+    }
+  } catch (e) {
+    window.location.href = '/films';
+  }
 </script>

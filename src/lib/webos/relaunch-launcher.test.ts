@@ -1,41 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  WEBOS_HANDOFF_SOURCE,
-  WEBOS_LAUNCHER_WINDOW_NAME,
-  buildLauncherHandoff,
-  handoffClientAddressToLauncher,
-} from './relaunch-launcher';
+import { isWebOSLiteRuntime, returnToWebOSLauncher, stampWebOSLauncherSession } from './relaunch-launcher';
 
 afterEach(() => {
-  window.name = '';
   sessionStorage.clear();
+  vi.unstubAllGlobals();
 });
 
-describe('handoff vers le lanceur', () => {
-  it('prépare une charge utile validée, sans jeton', () => {
-    expect(buildLauncherHandoff('192.168.1.20')).toEqual({
-      source: WEBOS_HANDOFF_SOURCE,
-      clientUrl: 'http://192.168.1.20:4325',
-      configure: true,
-    });
-    expect(buildLauncherHandoff('javascript:alert(1)')).toBeNull();
+describe('runtime LG Lite', () => {
+  it('exige le marqueur du lanceur et un user-agent webOS', () => {
+    sessionStorage.setItem('popcorn_webos_from_launcher', '1');
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0' });
+    expect(isWebOSLiteRuntime()).toBe(false);
+
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Web0S; Linux/SmartTV)' });
+    expect(isWebOSLiteRuntime()).toBe(true);
   });
 
-  it('hors iframe, un retour qui reste sur le client est un échec et le handoff est effacé', async () => {
-    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
-    window.history.replaceState({ popcornWebosIdx: 2 }, '', window.location.href);
-    await expect(handoffClientAddressToLauncher('http://nas.local:4325')).resolves.toBe(false);
-    expect(go).toHaveBeenCalledWith(-2);
-    expect(window.name).toBe(WEBOS_LAUNCHER_WINDOW_NAME);
-    go.mockRestore();
+  it('enregistre le marqueur présent dans l’URL', () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('popcorn_webos_lite', '1');
+    window.history.replaceState({}, '', url.pathname + url.search);
+    stampWebOSLauncherSession();
+    expect(sessionStorage.getItem('popcorn_webos_from_launcher')).toBe('1');
   });
 
-  it('refuse une adresse invalide sans toucher à l’historique', async () => {
-    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
-    window.name = WEBOS_LAUNCHER_WINDOW_NAME;
-    await expect(handoffClientAddressToLauncher('ftp://nas.local')).resolves.toBe(false);
-    expect(window.name).toBe(WEBOS_LAUNCHER_WINDOW_NAME);
-    expect(go).not.toHaveBeenCalled();
-    go.mockRestore();
+  it('délègue le retour au script d’historique', () => {
+    const walk = vi.fn(() => true);
+    (window as unknown as { __popcornReturnToLauncher?: () => boolean }).__popcornReturnToLauncher = walk;
+    expect(returnToWebOSLauncher()).toBe(true);
+    expect(walk).toHaveBeenCalledTimes(1);
+    delete (window as unknown as { __popcornReturnToLauncher?: () => boolean }).__popcornReturnToLauncher;
   });
 });

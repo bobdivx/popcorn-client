@@ -5,8 +5,10 @@
 
   var SESSION_KEY = 'popcorn_webos_from_launcher';
   var INDEX_KEY = 'popcorn_webos_history_index';
-  var WINDOW_NAME = 'popcorn-webos-launcher';
-  var HANDOFF = 'popcorn-webos-client';
+  var RETURN_KEY = 'popcorn_webos_returning';
+  var RETURN_STEPS = 'popcorn_webos_return_steps';
+  var MARKER = 'popcorn_webos_lite';
+  var MAX_RETURN_STEPS = 40;
 
   function readSession(key) {
     try { return sessionStorage.getItem(key); } catch (e) { return null; }
@@ -14,12 +16,55 @@
   function writeSession(key, value) {
     try { sessionStorage.setItem(key, value); } catch (e) {}
   }
+  function clearSession(key) {
+    try { sessionStorage.removeItem(key); } catch (e) {}
+  }
 
-  try {
-    if (window.parent !== window || window.name === WINDOW_NAME || (window.name && window.name.indexOf(HANDOFF) !== -1)) {
-      writeSession(SESSION_KEY, '1');
+  function stripMarker() {
+    try {
+      var url = new URL(location.href);
+      var changed = false;
+      if (url.searchParams.get(MARKER) === '1') {
+        writeSession(SESSION_KEY, '1');
+        url.searchParams.delete(MARKER);
+        changed = true;
+      }
+      if (url.hash === '#' + MARKER) {
+        writeSession(SESSION_KEY, '1');
+        url.hash = '';
+        changed = true;
+      }
+      if (changed) {
+        var next = url.pathname + url.search + url.hash;
+        history.replaceState(history.state, '', next);
+      }
+    } catch (e) {}
+  }
+
+  stripMarker();
+
+  function continueReturn() {
+    if (readSession(RETURN_KEY) !== '1') return false;
+    var steps = parseInt(readSession(RETURN_STEPS) || '0', 10) || 0;
+    steps += 1;
+    writeSession(RETURN_STEPS, String(steps));
+    if (steps > MAX_RETURN_STEPS) {
+      clearSession(RETURN_KEY);
+      clearSession(RETURN_STEPS);
+      return false;
     }
-  } catch (e) {}
+    try { history.back(); } catch (e) {}
+    return true;
+  }
+
+  window.__popcornWebosReturning = readSession(RETURN_KEY) === '1';
+  if (continueReturn()) {
+    window.__popcornWebosReturning = true;
+  }
+
+  window.addEventListener('popstate', function () {
+    if (readSession(RETURN_KEY) === '1') continueReturn();
+  });
 
   if (readSession(SESSION_KEY) !== '1') return;
 
@@ -39,13 +84,10 @@
     return next;
   }
 
-  function stamp(idx, replace) {
+  function stamp(idx) {
     var next = cloneState(history.state);
     next.popcornWebosIdx = idx;
-    try {
-      if (replace) history.replaceState(next, '', location.href);
-      else history.pushState(next, '', location.href);
-    } catch (e) {}
+    try { history.replaceState(next, '', location.href); } catch (e) {}
     writeSession(INDEX_KEY, String(idx));
   }
 
@@ -58,14 +100,9 @@
       var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
       navType = nav && nav.type ? nav.type : '';
     } catch (e2) {}
-    if (window.name === WINDOW_NAME && stored === 0) {
-      current = 1;
-    } else if (navType === 'back_forward' && stored > 0) {
-      current = stored;
-    } else {
-      current = stored + 1;
-    }
-    stamp(current, true);
+    if (navType === 'back_forward' && stored > 0) current = stored;
+    else current = stored + 1;
+    stamp(current);
   } else {
     writeSession(INDEX_KEY, String(current));
   }
@@ -90,32 +127,31 @@
     return result;
   };
 
-  window.addEventListener('popstate', function () {
+  window.__popcornWebosFirstEntry = function () {
     var idx = stateIndex();
-    if (idx != null) writeSession(INDEX_KEY, String(idx));
-  });
-
-  window.__popcornWebosEmbedded = window.parent !== window;
-  window.__popcornReturnToLauncher = function (clientUrl) {
-    if (window.parent === window) return false;
-    try {
-      window.parent.postMessage({
-        source: HANDOFF,
-        clientUrl: clientUrl || location.origin,
-        configure: true
-      }, '*');
-      return true;
-    } catch (e) {
-      return false;
-    }
+    if (idx == null) idx = parseInt(readSession(INDEX_KEY) || '0', 10) || 0;
+    return idx === 1;
   };
-  window.__popcornShowLauncher = function () {
-    if (window.parent === window) return false;
+
+  window.__popcornReturnToLauncher = function () {
+    writeSession(RETURN_KEY, '1');
+    writeSession(RETURN_STEPS, '0');
+    window.__popcornWebosReturning = true;
     try {
-      window.parent.postMessage({ source: HANDOFF, action: 'show-launcher' }, '*');
-      return true;
+      history.back();
     } catch (e) {
+      clearSession(RETURN_KEY);
+      clearSession(RETURN_STEPS);
+      window.__popcornWebosReturning = false;
       return false;
     }
+    setTimeout(function () {
+      if (readSession(RETURN_KEY) === '1' && (location.protocol === 'http:' || location.protocol === 'https:')) {
+        clearSession(RETURN_KEY);
+        clearSession(RETURN_STEPS);
+        window.__popcornWebosReturning = false;
+      }
+    }, 10000);
+    return true;
   };
 })();

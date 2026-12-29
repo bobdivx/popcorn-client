@@ -14,8 +14,6 @@
     .hint { margin-top: 28px; color: rgba(244,241,236,0.55); font-size: 22px; }
     .panel { display: none; padding: 64px 96px; box-sizing: border-box; }
     .panel.open { display: block; }
-    #client-frame { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; background: #0c0d10; }
-    #client-frame.open { display: block; }
     h1 { margin: 0 0 12px; font-size: 44px; font-weight: 500; }
     .lead { margin: 0 0 28px; font-size: 24px; color: rgba(244,241,236,0.7); max-width: 1400px; }
     label { display: block; font-size: 22px; margin-bottom: 10px; }
@@ -47,8 +45,6 @@
     <div class="hint" id="splash-hint">Ouverture…  ·  OK pour changer l’adresse</div>
   </div>
 
-  <iframe id="client-frame" title="Popcornn" allow="fullscreen; autoplay" allowfullscreen></iframe>
-
   <div class="panel" id="panel">
     <h1>Adresse du client</h1>
     <p class="lead">Choisissez le client à ouvrir. Le client hébergé est proposé par défaut. Pour un NAS, indiquez l’adresse du client sur votre réseau.</p>
@@ -75,8 +71,7 @@
     var LAST_CHOICE_KEY = 'webos_launcher_last_choice';
     var FIRST_CHOICE_KEY = 'webos_launcher_choice_done';
     var OPENED_KEY = 'webos_launcher_opened_client';
-    var WINDOW_NAME = 'popcorn-webos-launcher';
-    var HANDOFF_SOURCE = 'popcorn-webos-client';
+    var CLIENT_MARKER = 'popcorn_webos_lite';
     var PROBE_MS = 5000;
     var PROBE_ASSETS = ['/apple-touch-icon.png', '/popcorn_logo.png', '/favicon.svg'];
     var packagedDefault = '';
@@ -207,24 +202,6 @@
       return false;
     }
 
-    function consumeHandoff() {
-      try {
-        var data = JSON.parse(window.name || '');
-        if (!data || data.source !== HANDOFF_SOURCE) return null;
-        window.name = WINDOW_NAME;
-        var parsed = parseAddress(data.clientUrl || '');
-        if (!parsed.ok) return { configure: true };
-        try {
-          localStorage.setItem(STORAGE_KEY, parsed.url);
-          localStorage.setItem(LAST_CHOICE_KEY, parsed.url === DEFAULT_URL ? 'cloud' : 'local');
-          markFirstChoiceDone();
-        } catch (e2) {}
-        return { configure: true, url: parsed.url };
-      } catch (e) {
-        return null;
-      }
-    }
-
     function probe(url, timeoutMs, done) {
       var finished = false;
       var assetIndex = 0;
@@ -289,28 +266,22 @@
       try { window.close(); } catch (e2) {}
     }
 
-    function showClient(url) {
-      var frame = document.getElementById('client-frame');
-      splash.style.display = 'none';
-      panel.className = 'panel';
-      frame.className = 'open';
-      frame.src = url;
-      try { frame.focus(); } catch (e) {}
-    }
-
-    function hideClient() {
-      var frame = document.getElementById('client-frame');
-      frame.className = '';
-      frame.src = 'about:blank';
+    function markedClientUrl(url) {
+      var base = String(url || '').replace(/\/$/, '');
+      return base + '/?' + CLIENT_MARKER + '=1';
     }
 
     function openUrl(url) {
       if (opening) return;
       opening = true;
       probeToken += 1;
-      try { window.name = WINDOW_NAME; } catch (e) {}
-      try { sessionStorage.setItem(OPENED_KEY, '1'); } catch (e2) {}
-      showClient(url);
+      try { sessionStorage.setItem(OPENED_KEY, '1'); } catch (e) {}
+      var target = markedClientUrl(url);
+      // Attendre la fin du chargement : un assign trop tôt remplace l'entrée file://
+      // et history.back() ne revient plus au lanceur.
+      function go() { window.location.assign(target); }
+      if (document.readyState === 'complete') setTimeout(go, 0);
+      else window.addEventListener('load', function () { setTimeout(go, 0); });
     }
 
     function collectFocus() {
@@ -339,7 +310,6 @@
     function showPanel(message, kind) {
       probeToken += 1;
       opening = false;
-      hideClient();
       splash.style.display = 'none';
       panel.className = 'panel open';
       var current = targetUrl();
@@ -460,12 +430,6 @@
     }
 
     function start() {
-      try { if (!window.name || window.name.indexOf(HANDOFF_SOURCE) === -1) window.name = WINDOW_NAME; } catch (e) {}
-      var handoff = consumeHandoff();
-      if (handoff) {
-        showPanel(handoff.url ? 'Adresse mise à jour. Vous pouvez la modifier ou ouvrir le client.' : 'Modifiez l’adresse du client, puis enregistrez.', '');
-        return;
-      }
       if (revisited() || wantsConfigure()) {
         showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
         return;
@@ -480,34 +444,9 @@
         : 'Première ouverture : le client hébergé est présélectionné. Validez ou indiquez l’adresse de votre NAS.', '');
     }
 
-    window.addEventListener('message', function (ev) {
-      var data = ev.data;
-      if (!data || data.source !== HANDOFF_SOURCE) return;
-      if (data.action === 'show-launcher') {
-        showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
-        return;
-      }
-      var parsed = parseAddress(data.clientUrl || '');
-      if (!parsed.ok) {
-        showPanel(parsed.error || 'Adresse invalide.', 'err');
-        return;
-      }
-      try {
-        localStorage.setItem(STORAGE_KEY, parsed.url);
-        localStorage.setItem(LAST_CHOICE_KEY, parsed.url === DEFAULT_URL ? 'cloud' : 'local');
-        markFirstChoiceDone();
-      } catch (e) {}
-      showPanel('Adresse mise à jour. Vous pouvez la modifier ou ouvrir le client.', 'ok');
-    });
-
     window.addEventListener('pageshow', function (ev) {
       opening = false;
-      var handoff = consumeHandoff();
-      if (handoff) {
-        showPanel(handoff.url ? 'Adresse mise à jour. Vous pouvez la modifier ou ouvrir le client.' : '', '');
-        return;
-      }
-      if (ev.persisted) {
+      if (ev.persisted || revisited()) {
         showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
       }
     });
