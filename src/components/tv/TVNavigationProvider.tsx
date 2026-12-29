@@ -1678,6 +1678,18 @@ export default function TVNavigationProvider() {
     /** Suit l'historique ; à défaut, le fallback de la page. Jamais de redirection codée en dur vers l'accueil. */
     const goBackInHistory = (): boolean => {
       const fallback = pageBackFallback();
+      if (window.parent !== window) {
+        const idx = (window.history.state as { popcornWebosIdx?: number } | null)?.popcornWebosIdx;
+        const path = window.location.pathname.replace(/\/$/, '') || '/';
+        if (idx === 1 || path === '/' || path === '/login' || path === '/setup') {
+          try {
+            window.parent.postMessage({ source: 'popcorn-webos-client', action: 'show-launcher' }, '*');
+            return true;
+          } catch {
+            // ignore
+          }
+        }
+      }
       if (window.history.length > 1) {
         const before = window.location.href;
         window.history.back();

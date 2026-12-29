@@ -14,6 +14,8 @@
     .hint { margin-top: 28px; color: rgba(244,241,236,0.55); font-size: 22px; }
     .panel { display: none; padding: 64px 96px; box-sizing: border-box; }
     .panel.open { display: block; }
+    #client-frame { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; background: #0c0d10; }
+    #client-frame.open { display: block; }
     h1 { margin: 0 0 12px; font-size: 44px; font-weight: 500; }
     .lead { margin: 0 0 28px; font-size: 24px; color: rgba(244,241,236,0.7); max-width: 1400px; }
     label { display: block; font-size: 22px; margin-bottom: 10px; }
@@ -45,6 +47,8 @@
     <div class="hint" id="splash-hint">Ouverture…  ·  OK pour changer l’adresse</div>
   </div>
 
+  <iframe id="client-frame" title="Popcornn" allow="fullscreen; autoplay" allowfullscreen></iframe>
+
   <div class="panel" id="panel">
     <h1>Adresse du client</h1>
     <p class="lead">Choisissez le client à ouvrir. Le client hébergé est proposé par défaut. Pour un NAS, indiquez l’adresse du client sur votre réseau.</p>
@@ -58,9 +62,11 @@
       <button type="button" id="btn-test" data-focusable="1">Tester la connexion</button>
       <button type="button" id="btn-reset" data-focusable="1">Réinitialiser</button>
       <button type="button" id="btn-open" data-focusable="1">Ouvrir</button>
+      <button type="button" id="btn-quit" data-focusable="1">Quitter l'application</button>
     </div>
   </div>
 
+  <script src="launcher-default.js"></script>
   <script>
   (function () {
     var DEFAULT_URL = 'https://client-popcornn.jeser.app';
@@ -68,9 +74,12 @@
     var STORAGE_KEY = 'webos_local_client_url';
     var LAST_CHOICE_KEY = 'webos_launcher_last_choice';
     var FIRST_CHOICE_KEY = 'webos_launcher_choice_done';
+    var OPENED_KEY = 'webos_launcher_opened_client';
     var WINDOW_NAME = 'popcorn-webos-launcher';
     var HANDOFF_SOURCE = 'popcorn-webos-client';
     var PROBE_MS = 5000;
+    var PROBE_ASSETS = ['/apple-touch-icon.png', '/popcorn_logo.png', '/favicon.svg'];
+    var packagedDefault = '';
     var TOKEN_KEYS = ['access_token', 'refresh_token', 'token', 'jwt', 'authorization', 'password', 'sso_ticket'];
 
     var splash = document.getElementById('splash');
@@ -165,7 +174,7 @@
     }
 
     function targetUrl() {
-      return readSaved() || DEFAULT_URL;
+      return readSaved() || packagedDefault || DEFAULT_URL;
     }
 
     function firstChoiceDone() {
@@ -218,51 +227,81 @@
 
     function probe(url, timeoutMs, done) {
       var finished = false;
+      var assetIndex = 0;
       function finish(ok) {
         if (finished) return;
         finished = true;
         done(ok);
       }
       var timer = setTimeout(function () { finish(false); }, timeoutMs);
-      if (typeof fetch === 'function') {
-        try {
-          fetch(url, { method: 'GET', mode: 'no-cors', cache: 'no-store' }).then(function () {
-            clearTimeout(timer);
-            finish(true);
-          }).catch(function () {
-            clearTimeout(timer);
-            finish(false);
-          });
+      function tryNext() {
+        if (finished) return;
+        if (assetIndex >= PROBE_ASSETS.length) {
+          clearTimeout(timer);
+          finish(false);
           return;
-        } catch (e) {}
-      }
-      try {
+        }
         var img = new Image();
-        img.onload = function () { clearTimeout(timer); finish(true); };
-        img.onerror = function () {
-          try {
-            var xhr = new XMLHttpRequest();
-            xhr.open('GET', url, true);
-            xhr.timeout = timeoutMs;
-            xhr.onreadystatechange = function () {
-              if (xhr.readyState === 4) {
-                clearTimeout(timer);
-                finish(xhr.status > 0);
-              }
-            };
-            xhr.onerror = function () { clearTimeout(timer); finish(false); };
-            xhr.ontimeout = function () { clearTimeout(timer); finish(false); };
-            xhr.send();
-          } catch (e3) {
-            clearTimeout(timer);
-            finish(false);
-          }
+        var src = url.replace(/\/$/, '') + PROBE_ASSETS[assetIndex] + '?_=' + Date.now();
+        assetIndex += 1;
+        img.onload = function () {
+          clearTimeout(timer);
+          finish(img.width > 0 || img.naturalWidth > 0);
         };
-        img.src = url.replace(/\/$/, '') + '/apple-touch-icon.png?_=' + Date.now();
-      } catch (e2) {
+        img.onerror = function () { tryNext(); };
+        img.src = src;
+      }
+      try { tryNext(); } catch (e) {
         clearTimeout(timer);
         finish(false);
       }
+    }
+
+    function readPackagedDefault() {
+      try {
+        var data = window.popcornLauncherDefault;
+        if (!data || typeof data !== 'object') return '';
+        var parsed = parseAddress(data.clientUrl || '');
+        return parsed.ok ? parsed.url : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function revisited() {
+      try {
+        var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+        if (nav && nav.type === 'back_forward') return true;
+      } catch (e) {}
+      try {
+        if (sessionStorage.getItem(OPENED_KEY) === '1') return true;
+      } catch (e2) {}
+      return false;
+    }
+
+    function quitApp() {
+      try {
+        if (window.PalmSystem && typeof PalmSystem.platformBack === 'function') {
+          PalmSystem.platformBack();
+          return;
+        }
+      } catch (e) {}
+      try { window.close(); } catch (e2) {}
+    }
+
+    function showClient(url) {
+      var frame = document.getElementById('client-frame');
+      splash.style.display = 'none';
+      panel.className = 'panel';
+      frame.className = 'open';
+      frame.src = url;
+      try { frame.focus(); } catch (e) {}
+    }
+
+    function hideClient() {
+      var frame = document.getElementById('client-frame');
+      frame.className = '';
+      frame.src = 'about:blank';
     }
 
     function openUrl(url) {
@@ -270,7 +309,8 @@
       opening = true;
       probeToken += 1;
       try { window.name = WINDOW_NAME; } catch (e) {}
-      window.location.assign(url);
+      try { sessionStorage.setItem(OPENED_KEY, '1'); } catch (e2) {}
+      showClient(url);
     }
 
     function collectFocus() {
@@ -298,11 +338,13 @@
 
     function showPanel(message, kind) {
       probeToken += 1;
+      opening = false;
+      hideClient();
       splash.style.display = 'none';
       panel.className = 'panel open';
       var current = targetUrl();
       currentEl.textContent = 'Adresse actuelle : ' + current;
-      if (!input.value) input.value = readSaved() || DEFAULT_URL;
+      if (!input.value) input.value = readSaved() || packagedDefault || DEFAULT_URL;
       savedInputValue = input.value;
       setStatus(message || '', kind || '');
       focusIndex = 1;
@@ -369,6 +411,7 @@
     document.getElementById('btn-test').onclick = testConnection;
     document.getElementById('btn-reset').onclick = resetDefault;
     document.getElementById('btn-open').onclick = hidePanelAndOpen;
+    document.getElementById('btn-quit').onclick = quitApp;
 
     document.addEventListener('keydown', function (ev) {
       var key = ev.keyCode || ev.which;
@@ -417,24 +460,55 @@
     }
 
     function start() {
-      try { if (!window.name) window.name = WINDOW_NAME; } catch (e) {}
+      try { if (!window.name || window.name.indexOf(HANDOFF_SOURCE) === -1) window.name = WINDOW_NAME; } catch (e) {}
       var handoff = consumeHandoff();
       if (handoff) {
         showPanel(handoff.url ? 'Adresse mise à jour. Vous pouvez la modifier ou ouvrir le client.' : 'Modifiez l’adresse du client, puis enregistrez.', '');
         return;
       }
-      if (wantsConfigure() || !firstChoiceDone()) {
-        showPanel(firstChoiceDone() ? 'Modifiez l’adresse du client, puis enregistrez.' : 'Première ouverture : le client hébergé est présélectionné. Validez ou indiquez l’adresse de votre NAS.', '');
+      if (revisited() || wantsConfigure()) {
+        showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
         return;
       }
-      startProbe(targetUrl());
+      if (firstChoiceDone()) {
+        startProbe(targetUrl());
+        return;
+      }
+      packagedDefault = readPackagedDefault();
+      showPanel(packagedDefault
+        ? 'Première ouverture : l’adresse proposée par le serveur est présélectionnée. Validez ou modifiez-la.'
+        : 'Première ouverture : le client hébergé est présélectionné. Validez ou indiquez l’adresse de votre NAS.', '');
     }
 
-    window.addEventListener('pageshow', function () {
+    window.addEventListener('message', function (ev) {
+      var data = ev.data;
+      if (!data || data.source !== HANDOFF_SOURCE) return;
+      if (data.action === 'show-launcher') {
+        showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
+        return;
+      }
+      var parsed = parseAddress(data.clientUrl || '');
+      if (!parsed.ok) {
+        showPanel(parsed.error || 'Adresse invalide.', 'err');
+        return;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, parsed.url);
+        localStorage.setItem(LAST_CHOICE_KEY, parsed.url === DEFAULT_URL ? 'cloud' : 'local');
+        markFirstChoiceDone();
+      } catch (e) {}
+      showPanel('Adresse mise à jour. Vous pouvez la modifier ou ouvrir le client.', 'ok');
+    });
+
+    window.addEventListener('pageshow', function (ev) {
       opening = false;
       var handoff = consumeHandoff();
       if (handoff) {
         showPanel(handoff.url ? 'Adresse mise à jour. Vous pouvez la modifier ou ouvrir le client.' : '', '');
+        return;
+      }
+      if (ev.persisted) {
+        showPanel('Choisissez l’adresse du client, ou quittez l’application.', '');
       }
     });
 

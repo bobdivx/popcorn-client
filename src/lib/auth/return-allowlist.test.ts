@@ -19,6 +19,8 @@ describe('sanitizeAuthReturnTo', () => {
 
   it('refuse un hôte hors liste, un jeton et un schéma interdit', () => {
     expect(sanitizeAuthReturnTo('https://evil.example/login', origin)).toBe(`${origin}/login`);
+    expect(sanitizeAuthReturnTo('https://foo.client.popcornn.app/login', origin)).toBe(`${origin}/login`);
+    expect(sanitizeAuthReturnTo('https://foo.popcornn.jeser.app/login', origin)).toBe(`${origin}/login`);
     expect(sanitizeAuthReturnTo('javascript:alert(1)', origin)).toBe(`${origin}/login`);
     const cleaned = sanitizeAuthReturnTo('https://client-popcornn.jeser.app/login?access_token=abc', origin);
     expect(cleaned).not.toContain('access_token');

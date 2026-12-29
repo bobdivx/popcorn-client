@@ -8,7 +8,7 @@ import { AUTH_RETURN_HOSTS } from '../domains';
 function hostnameAllowed(hostname: string, currentHost?: string | null): boolean {
   const host = hostname.toLowerCase();
   if (currentHost && host === currentHost.toLowerCase()) return true;
-  return AUTH_RETURN_HOSTS.some((allowed) => host === allowed || host.endsWith('.' + allowed));
+  return AUTH_RETURN_HOSTS.some((allowed) => host === allowed);
 }
 
 function stripSensitiveSearch(url: URL): void {

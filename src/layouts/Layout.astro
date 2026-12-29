@@ -30,6 +30,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
 <html lang="fr" id="html-root" data-theme="dark" data-ui-pack="tesla" class="overflow-x-hidden" data-webos={isWebOS ? 'true' : undefined} data-dev={import.meta.env.DEV ? 'true' : undefined}>
   <head>
     <meta charset="UTF-8" />
+    <script is:inline src="/webos-lite-history.js"></script>
     <script is:inline>
       (function() {
         var host = (window.location.hostname || '').toLowerCase();

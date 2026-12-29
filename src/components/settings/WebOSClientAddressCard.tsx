@@ -31,10 +31,9 @@ export default function WebOSClientAddressCard() {
       setMessage(parsed.error);
       return;
     }
-    const ok = handoffClientAddressToLauncher(parsed.url);
-    if (!ok) {
-      setMessage(t('serverSettings.webosClientAddress.unavailable'));
-    }
+    void handoffClientAddressToLauncher(parsed.url).then((ok) => {
+      if (!ok) setMessage(t('serverSettings.webosClientAddress.unavailable'));
+    });
   };
 
   return (
