@@ -475,6 +475,7 @@ export const authMethods = {
   logout(this: ServerApiClientAuthAccess): void {
     this.clearTokens();
     this.saveUser(null);
+    void import('../../dashboard-cache.js').then((m) => m.clearDashboardCache()).catch(() => {});
   },
 
   /**

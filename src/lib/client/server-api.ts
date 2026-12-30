@@ -626,6 +626,7 @@ export const serverApi = new Proxy(realServerApi, {
         return val;
       }
     }
+    // Méthode absente du mock : client réel. Le réseau reste bloqué dans backendRequestNetwork.
     return Reflect.get(target, prop, receiver);
   },
 }) as ServerApiClientComplete;

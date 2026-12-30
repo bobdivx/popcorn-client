@@ -25,6 +25,8 @@ describe('lanceur webOS', () => {
     expect(exact).toBeGreaterThan(-1);
     expect(assets).toBeGreaterThan(exact);
     expect(nginx.slice(exact, assets)).toContain('no-store, no-cache, must-revalidate');
+    expect(nginx).toContain('try_files $uri $uri/index.html $uri.html /index.html');
+    expect(nginx).toMatch(/location \/ \{[\s\S]*Cache-Control "no-cache"/);
     const vercel = readFileSync(resolve('vercel.json'), 'utf8');
     expect(vercel).toContain('/webos-lite-history.js');
     expect(vercel).toContain('no-store, no-cache, must-revalidate');

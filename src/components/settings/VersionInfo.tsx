@@ -46,9 +46,9 @@ export default function VersionInfo() {
         setPlatform(detectedPlatform);
 
         try {
-          const versionResponse = await fetch('/VERSION.json');
-          if (versionResponse.ok) {
-            const versionData = await versionResponse.json();
+          const { loadVersionFile } = await import('../../lib/version-file');
+          const versionData = await loadVersionFile();
+          if (versionData?.client) {
             setVersions((prev) => ({
               ...prev,
               client: versionData.client,

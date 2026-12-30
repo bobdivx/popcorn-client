@@ -21,17 +21,11 @@ class UpdateChecker {
   async initialize(): Promise<void> {
     // Essayer de charger depuis VERSION.json
     // Sur webOS (file://), /VERSION.json pointe vers la racine du système → utiliser chemin relatif
-    const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
-    const versionUrl = isFileProtocol ? './VERSION.json' : '/VERSION.json';
     try {
-      const response = await fetch(versionUrl);
-      if (response.ok) {
-        const data = await response.json();
-        // Structure: { client: { version: "...", build: ... }, server: { ... } }
-        this.currentVersion = data.client?.version || data.version || data.VERSION || null;
-        if (this.currentVersion) {
-          return;
-        }
+      const { clientVersionFromFile, loadVersionFile } = await import('../version-file');
+      this.currentVersion = clientVersionFromFile(await loadVersionFile());
+      if (this.currentVersion) {
+        return;
       }
     } catch (error) {
       console.warn('[UpdateChecker] Impossible de charger /VERSION.json:', error);

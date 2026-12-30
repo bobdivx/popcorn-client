@@ -30,13 +30,13 @@ export class ClientApi {
     // Dans le navigateur (y compris site statique), on parle directement au backend Rust configuré.
     // Ça évite les 404 "bruyants" sur /api/client/* quand l'UI est servie sans proxy (Astro SSR absent).
     if (typeof window !== 'undefined') {
-      const { getBackendUrl } = await import('../../backend-config.js');
-      const backend = (getBackendUrl?.() || '').trim().replace(/\/$/, '');
+      const { getNetworkBackendUrl } = await import('../../backend-config.js');
+      const backend = (getNetworkBackendUrl?.() || '').trim().replace(/\/$/, '');
       const envFallback = (import.meta.env.PUBLIC_BACKEND_URL || import.meta.env.BACKEND_URL || '')
         .trim()
         .replace(/\/$/, '');
       // 3000 = port backend par défaut. (4326 est le port Astro dev, pas le backend Rust.)
-      const base = backend || envFallback || 'http://127.0.0.1:3000';
+      const base = backend || envFallback || '';
       return `${base}/api/client/${path}`;
     }
 

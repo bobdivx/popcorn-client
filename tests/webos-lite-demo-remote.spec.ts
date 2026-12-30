@@ -183,3 +183,49 @@ test('LG Lite 1920x1080 : flèches, Entrée et Retour jusqu’à la démo puis l
     await client.close();
   }
 });
+
+test('démo : paramètres, fiche, recherche, Retour, puis sortie même avec flag périmé', async ({ page }) => {
+  test.setTimeout(120000);
+  const client = await startDist();
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem('popcorn_intro_skipped', '1');
+      if (sessionStorage.getItem('popcorn_demo_test_seeded') !== '1') {
+        localStorage.setItem('popcorn_demo_mode', '1');
+        sessionStorage.setItem('popcorn_demo_test_seeded', '1');
+      }
+    });
+
+    await page.goto(`${client.origin}/settings/`);
+    await page.waitForFunction(() => /\/settings\/?$/.test(location.pathname), null, { timeout: 20000 });
+    expect(new URL(page.url()).pathname.replace(/\/$/, '')).toBe('/settings');
+
+    await page.goto(`${client.origin}/dashboard/`);
+    await expect(page.getByText(/BIG BUCK BUNNY/i).first()).toBeVisible({ timeout: 20000 });
+
+    await page.goto(`${client.origin}/films/`);
+    await page.waitForFunction(() => /\/films\/?$/.test(location.pathname), null, { timeout: 15000 });
+
+    await page.goto(`${client.origin}/torrents/?slug=big-buck-bunny`);
+    await page.waitForFunction(() => location.pathname.indexOf('/torrents') === 0, null, { timeout: 15000 });
+    await expect(page.getByText(/BIG BUCK BUNNY|Big Buck Bunny/i).first()).toBeVisible({ timeout: 20000 });
+
+    await page.goto(`${client.origin}/search/`);
+    await page.waitForFunction(() => /\/search\/?$/.test(location.pathname), null, { timeout: 15000 });
+
+    await page.goBack();
+    await page.waitForTimeout(400);
+    expect(page.url()).toContain(client.origin);
+
+    await page.goto(`${client.origin}/login/`);
+    await page.waitForFunction(() => /\/login\/?$/.test(location.pathname), null, { timeout: 15000 });
+
+    await page.goto(`${client.origin}/setup/`);
+    await page.waitForFunction(() => /\/setup\/?$/.test(location.pathname), null, { timeout: 15000 });
+
+    await page.goto(`${client.origin}/dashboard/?exitDemo=1`);
+    await page.waitForFunction(() => localStorage.getItem('popcorn_demo_mode') !== '1', null, { timeout: 15000 });
+  } finally {
+    await client.close();
+  }
+});

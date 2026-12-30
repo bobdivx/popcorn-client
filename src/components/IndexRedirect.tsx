@@ -6,7 +6,8 @@ import {
   getBackendUrl,
   isDemoMode,
   setDemoMode,
-  loadRuntimeConfig,
+  ensureRuntimeConfig,
+  hasNetworkBackend,
   setBackendUrl,
   hasDeploymentBackend,
   hasBackendUrl,
@@ -30,6 +31,7 @@ import IntroVideo from './IntroVideo';
 import ServerUnreachableScreen from './ServerUnreachableScreen';
 import { initNativeSsoListener } from '../lib/auth/native-sso';
 import { getCloudDevices, getUserConfig } from '../lib/api/popcorn-web';
+import { shouldForceLogin, shouldRetryUnreachable } from '../lib/boot/background-boot';
 import { isTVPlatform, isWebOSTV } from '../lib/utils/device-detection';
 import {
   STORAGE_INTRO_SESSION,
@@ -272,6 +274,90 @@ export default function IndexRedirect() {
     replaceWebosAware(`${window.location.origin}/setup`);
   };
 
+  const runBackgroundBootChecks = async (mounted: boolean) => {
+    try {
+      if (!isTauri() && window.location.protocol !== 'file:') {
+        const storedUrl = getStoredBackendUrlToVerify();
+        if (storedUrl) {
+          const probe = await probeBackendReachable(storedUrl);
+          if (!mounted) return;
+          if (!probe.reachable) {
+            const path = (window.location.pathname || '').replace(/\/+$/, '') || '/';
+            if (path === '/settings/server' || path.startsWith('/settings/server/')) return;
+            showUnreachable(storedUrl);
+            return;
+          }
+        }
+      }
+      let setupResponse = await serverApi.getSetupStatus();
+      let attempt = 1;
+      while (setupResponse.data?.backendReachable === false && shouldRetryUnreachable(attempt)) {
+        await new Promise((r) => setTimeout(r, 1000));
+        if (!mounted) return;
+        setupResponse = await serverApi.getSetupStatus();
+        attempt += 1;
+      }
+      if (!mounted) return;
+      if (setupResponse.success && setupResponse.data) {
+        if (setupResponse.data.backendReachable === false) {
+          const path = (window.location.pathname || '').replace(/\/+$/, '') || '/';
+          if (path.startsWith('/settings')) return;
+          const storedUrl = getStoredBackendUrlToVerify();
+          if (storedUrl) showUnreachable(storedUrl);
+          return;
+        }
+        if ((setupResponse.data as { hasUsers?: boolean }).hasUsers === false) {
+          try {
+            const devices = await getCloudDevices();
+            const activeDeviceCount =
+              devices?.filter((d) => !d.revokedAt && d.lastSeenAt && d.lastSeenAt > 0).length ?? 0;
+            if (activeDeviceCount === 0) goTo('/setup');
+          } catch {
+            goTo('/setup');
+          }
+          return;
+        }
+        if (setupResponse.data.needsSetup) {
+          const hasCloudAuth = typeof TokenManager?.getCloudAccessToken === 'function' && !!TokenManager.getCloudAccessToken();
+          if (!hasCloudAuth) goTo('/setup');
+        }
+      }
+      const meResponse = await serverApi.getMe();
+      if (!mounted) return;
+      if (shouldForceLogin(meResponse)) goTo('/login');
+    } catch {
+      // l'accueil est déjà ouvert
+    }
+  };
+
+  const prefetchHomeData = () => {
+    void Promise.all([
+      import('../lib/client/server-api'),
+      import('../lib/utils/library-display-config'),
+    ]).then(([{ serverApi: api }, { getLibraryDisplayConfig }]) => {
+      if (!api.isAuthenticated() && !isDemoMode()) return;
+      const prefs = getLibraryDisplayConfig();
+      let language = 'fr';
+      try {
+        const raw = localStorage.getItem('popcorn_client_user_preferences');
+        const lang = raw ? JSON.parse(raw)?.language : '';
+        if (typeof lang === 'string' && lang) language = lang;
+      } catch {
+        // ignore
+      }
+      const opts = {
+        minSeeds: prefs.showZeroSeedTorrents ? 0 : 1,
+        popularLimit: Math.min(prefs.torrentsInitialLimit || 250, 500),
+        recentLimit: prefs.torrentsRecentLimit,
+        mediaLanguages: prefs.mediaLanguages,
+        minQuality: prefs.minQuality,
+      };
+      void api.getDashboardDataPhase1?.(language, opts).catch(() => {});
+      void api.listResumeWatching?.({ limit: 50 }).catch(() => {});
+      void api.getLibrary?.().catch(() => {});
+    }).catch(() => {});
+  };
+
   const checkAndRedirect = () => {
     // Wrapper externe pour catch toutes les erreurs (imports, module init, etc.)
     let mounted = true;
@@ -296,7 +382,12 @@ export default function IndexRedirect() {
         // Logger immédiatement pour diagnostiquer les crashes silencieux
         console.log('[IndexRedirect] Starting checkAndRedirect');
 
-        const pathname = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/$/, '') || '/' : '/';
+        let pathname = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/$/, '') || '/' : '/';
+        // file:// (webOS) : pathname = chemin du fichier, ex. /…/index.html
+        if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+          const fileMatch = pathname.match(/\/([^/]+)\.html?$/i);
+          if (fileMatch) pathname = fileMatch[1].toLowerCase() === 'index' ? '/' : '/' + fileMatch[1].toLowerCase();
+        }
 
         // En déploiement SPA (fallback index.html pour toutes les routes), /player et /player/xxx
         // servent la page d'accueil au lieu de player.astro. Rediriger ici vers /torrents?slug=...
@@ -397,7 +488,14 @@ export default function IndexRedirect() {
 
         // Restaurer l'URL backend depuis la config cloud avant toute vérification,
         // pour que les appareils déjà enregistrés (sauvegarde devices popcorn-web) ne retombent pas sur /setup.
-        await loadRuntimeConfig();
+        const runtime = await ensureRuntimeConfig();
+        if (runtime?.urlChanged) {
+          try {
+            serverApi.logout();
+          } catch {
+            // ignore
+          }
+        }
         if (!hasDeploymentBackend()) {
           try {
             const cloudConfig = await getUserConfig();
@@ -443,6 +541,25 @@ export default function IndexRedirect() {
             setLoading(false);
             return;
           }
+        }
+
+        prefetchHomeData();
+
+        // Déjà connecté : ouvrir l'accueil tout de suite, puis vérifier en arrière-plan
+        // (sonde, setup, session). Un serveur down ne doit pas empêcher /settings/server.
+        if (serverApi.isAuthenticated() && (hasBackendUrl() || hasDeploymentBackend() || hasNetworkBackend())) {
+          const inPlace = canRenderHomeInPlace();
+          if (!inPlace) {
+            try {
+              sessionStorage.setItem('popcorn_boot_checks', '1');
+            } catch {
+              // ignore
+            }
+          }
+          goTo('/dashboard');
+          setLoading(false);
+          if (inPlace) void runBackgroundBootChecks(mounted);
+          return;
         }
 
         // Web : le serveur enregistré répond-il ? (ex. ancien domaine abandonné → 502 sans CORS,
@@ -544,8 +661,8 @@ export default function IndexRedirect() {
           }
         }
 
-        // Si la DB contient des utilisateurs, vérifier l'authentification
-        // Ne vérifier l'authentification que si on a un token
+        // Session déjà connue : ouvrir l'accueil tout de suite. getMe lit le stockage local ;
+        // un second getSetupStatus ne doit pas bloquer le premier rendu (API parfois très lente).
         if (!serverApi.isAuthenticated()) {
           setMessage('Vérification de l\'authentification...');
           goTo('/login');
@@ -553,29 +670,17 @@ export default function IndexRedirect() {
           return;
         }
 
-        // Vérifier si l'utilisateur est connecté
         setMessage('Validation de votre session...');
         const meResponse = await serverApi.getMe();
-        
         if (meResponse.success) {
-          // Utilisateur connecté, vérifier le setup
-          setMessage('Vérification de la configuration...');
-          const setupResponse2 = await serverApi.getSetupStatus();
-          
-          if (setupResponse2.success && setupResponse2.data) {
-            if (setupResponse2.data.backendReachable !== false && setupResponse2.data.needsSetup) {
+          goTo('/dashboard');
+          void serverApi.getSetupStatus().then((setupResponse2) => {
+            if (setupResponse2.success && setupResponse2.data?.backendReachable !== false && setupResponse2.data?.needsSetup) {
               const hasCloudAuth = typeof TokenManager?.getCloudAccessToken === 'function' && !!TokenManager.getCloudAccessToken();
               if (!hasCloudAuth) goTo('/setup');
-              else goTo('/dashboard');
-            } else {
-              goTo('/dashboard');
             }
-          } else {
-            // En cas d'erreur, rediriger vers le dashboard (ne pas bloquer l'utilisateur)
-            goTo('/dashboard');
-          }
+          }).catch(() => {});
         } else {
-          // Utilisateur non connecté (token invalide ou expiré)
           setMessage('Redirection vers la connexion...');
           goTo('/login');
         }

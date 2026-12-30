@@ -18,6 +18,7 @@ import {
   TORRENT_API_PATTERN_SOURCES,
 } from '../lib/distribution';
 import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
+import { demoRouteGuardSource } from '../lib/demo-routes';
 
 interface Props {
   title?: string;
@@ -101,11 +102,28 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         })();
       </script>
     )}
+    <script is:inline define:vars={{ demoRouteGuard: demoRouteGuardSource() }}>
+      /* Source unique : src/lib/demo-routes.ts */
+      try { (0, eval)(demoRouteGuard); } catch (e) {}
+    </script>
     <script is:inline>
       /* Sortie d'urgence du mode démo, avant le chargement de l'app. */
       (function() {
         try {
           var q = new URLSearchParams(location.search);
+          var earlyPath = location.pathname || '';
+          var earlyBare = earlyPath.replace(/\/+$/, '') || '/';
+          if (
+            earlyBare === '/login' || earlyBare.indexOf('/login/') === 0 ||
+            earlyBare === '/setup' || earlyBare.indexOf('/setup/') === 0 ||
+            earlyBare === '/register' || earlyBare.indexOf('/register/') === 0 ||
+            earlyBare === '/webos-launcher'
+          ) {
+            try {
+              var storedBackend = localStorage.getItem('popcorn_backend_url') || '';
+              if (storedBackend.indexOf('demo.popcornn.app') === -1) localStorage.removeItem('popcorn_demo_mode');
+            } catch (eClear) {}
+          }
           if (q.get('exitDemo') === '1') {
             localStorage.removeItem('popcorn_demo_mode');
             try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e) {}
@@ -117,6 +135,10 @@ const isWebOS = import.meta.env.WEBOS === 'true';
           var path = location.pathname || '';
           var demo = path === '/demo' || path.indexOf('/demo/') === 0 || localStorage.getItem('popcorn_demo_mode') === '1';
           if (demo) document.documentElement.setAttribute('data-show-demo-exit', '1');
+          if (demo && typeof popcornDemoAllowed === 'function' && !popcornDemoAllowed(path, location.search)) {
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.protocol === 'file:' ? './dashboard.html' : '/dashboard'));
+            return;
+          }
         } catch (e) {}
       })();
     </script>
@@ -375,17 +397,8 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         scheduleAuto();
       })();
     </script>
-    <!-- Google Fonts : désactivés sur webOS (file://) pour éviter blocage réseau et écran noir -->
-    {!isWebOS && (
-      <>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Josefin+Sans:wght@100;200;300;400&family=Jost:wght@200;300;400;500&family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@400;500;600;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-        <noscript>
-          <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Josefin+Sans:wght@100;200;300;400&family=Jost:wght@200;300;400;500&family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@400;500;600;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet" />
-        </noscript>
-      </>
-    )}
+    {/* Polices auto-hébergées. Pas de preload crossorigin : cassé en file:// webOS. */}
+    <link rel="stylesheet" href={isWebOS ? './fonts/fonts.css' : '/fonts/fonts.css'} />
     <script>
       // Images TMDB : tailles adaptées, premières cartes prioritaires, cache persistant IndexedDB
       // dans les apps (Tauri, webOS natif) où le Service Worker n'est pas utilisable (voir imageCache.ts).

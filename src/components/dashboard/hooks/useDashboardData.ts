@@ -4,16 +4,18 @@ import type { DashboardData } from '../../../lib/client/types';
 import { useI18n } from '../../../lib/i18n/useI18n';
 import { getLibraryDisplayConfig } from '../../../lib/utils/library-display-config';
 import { onSwrUpdate } from '../../../lib/client/server-api/swrCache';
+import { readDashboardCache, writeDashboardCache } from '../../../lib/dashboard-cache';
 
 export function useDashboardData() {
   const { language } = useI18n();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cached = readDashboardCache(language);
+  const [data, setData] = useState<DashboardData | null>(cached);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async (silent = false) => {
     try {
-      if (!silent) setLoading(true);
+      if (!silent && !readDashboardCache(language)) setLoading(true);
       setError(null);
       const prefs = getLibraryDisplayConfig();
       const opts = {
@@ -31,6 +33,7 @@ export function useDashboardData() {
         return;
       }
       setData(phase1.data);
+      writeDashboardCache(language, phase1.data);
       if (!silent) setLoading(false);
 
       // Phase 2 : ajouts récents + torrents rapides, fusionnés dès réception.

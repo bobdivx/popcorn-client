@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('./backend-config', () => ({ getBackendUrl: () => 'http://srv.test' }));
+vi.mock('./backend-config', () => ({
+  getBackendUrl: () => 'http://srv.test',
+  getNetworkBackendUrl: () => 'http://srv.test',
+  isDemoMode: () => false,
+  ensureRuntimeConfig: async () => ({ urlChanged: false }),
+}));
 
 import {
   parseCapabilities,
