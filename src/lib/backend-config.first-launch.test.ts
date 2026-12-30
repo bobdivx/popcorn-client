@@ -12,6 +12,10 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   setUA(DESKTOP_UA);
+  Object.defineProperty(window, 'location', {
+    value: { hostname: 'localhost', protocol: 'http:', origin: 'http://localhost:3000', href: 'http://localhost:3000/' },
+    configurable: true,
+  });
 });
 
 describe('premier lancement : aucune URL serveur', () => {
@@ -63,5 +67,15 @@ describe('défaut backend deviné', () => {
     setUA(DESKTOP_UA);
     expect(canGuessDefaultBackend()).toBe(true);
     expect(getBackendUrl()).toBe('http://127.0.0.1:3000');
+  });
+
+  it('client Docker sur IP LAN sans URL enregistrée : backend sur le même hôte', () => {
+    setUA(DESKTOP_UA);
+    Object.defineProperty(window, 'location', {
+      value: { hostname: '192.168.1.20', protocol: 'http:', origin: 'http://192.168.1.20:8080', href: 'http://192.168.1.20:8080/' },
+      configurable: true,
+    });
+    expect(canGuessDefaultBackend()).toBe(true);
+    expect(getBackendUrl()).toBe('http://192.168.1.20:3000');
   });
 });

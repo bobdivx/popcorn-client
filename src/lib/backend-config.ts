@@ -126,6 +126,10 @@ async function getDefaultBackendUrlAsync(): Promise<string> {
       return 'http://10.0.2.2:3000'; // Ne fonctionnera pas, mais forcera la configuration
     }
   }
+  if (typeof window !== 'undefined' && isPrivateLanHost(window.location.hostname || '')) {
+    const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
+    return `${proto}//${window.location.hostname}:3000`;
+  }
   return 'http://127.0.0.1:3000';
 }
 
@@ -148,6 +152,10 @@ function getDefaultBackendUrl(): string {
         return 'http://10.0.2.2:3000';
       }
     }
+  }
+  if (typeof window !== 'undefined' && isPrivateLanHost(window.location.hostname || '')) {
+    const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
+    return `${proto}//${window.location.hostname}:3000`;
   }
   return 'http://127.0.0.1:3000';
 }
@@ -195,6 +203,8 @@ export function canGuessDefaultBackend(): boolean {
   if (tauri && emulator) return true;
   if (tauri && !android) return true;
   if (isLoopbackHost(host)) return true;
+  // Bureau / TV navigateur sur le LAN : Docker/CasaOS sans URL publique.
+  if (isPrivateLanHost(host)) return true;
   return false;
 }
 

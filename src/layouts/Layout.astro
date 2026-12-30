@@ -18,6 +18,7 @@ import {
   TORRENT_API_PATTERN_SOURCES,
 } from '../lib/distribution';
 import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
+import { demoRouteGuardSource } from '../lib/demo-routes';
 
 interface Props {
   title?: string;
@@ -101,6 +102,10 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         })();
       </script>
     )}
+    <script is:inline define:vars={{ demoRouteGuard: demoRouteGuardSource() }}>
+      /* Source unique : src/lib/demo-routes.ts */
+      try { (0, eval)(demoRouteGuard); } catch (e) {}
+    </script>
     <script is:inline>
       /* Sortie d'urgence du mode démo, avant le chargement de l'app. */
       (function() {
@@ -116,29 +121,9 @@ const isWebOS = import.meta.env.WEBOS === 'true';
           var path = location.pathname || '';
           var demo = path === '/demo' || path.indexOf('/demo/') === 0 || localStorage.getItem('popcorn_demo_mode') === '1';
           if (demo) document.documentElement.setAttribute('data-show-demo-exit', '1');
-          if (demo) {
-            var clean = (path.replace(/\/+$/, '') || '/');
-            var html = clean.match(/\/([^\/]+)\.html?$/i);
-            if (html) clean = html[1].toLowerCase() === 'index' ? '/' : '/' + html[1].toLowerCase();
-            var allowed = clean === '/' || clean === '/demo' || clean.indexOf('/demo/') === 0
-              || clean === '/dashboard' || clean.indexOf('/dashboard/') === 0
-              || clean === '/films' || clean.indexOf('/films/') === 0
-              || clean === '/series' || clean.indexOf('/series/') === 0
-              || clean === '/movies' || clean.indexOf('/movies/') === 0
-              || clean === '/search' || clean.indexOf('/search/') === 0
-              || clean === '/media' || clean.indexOf('/media/') === 0
-              || clean === '/player' || clean.indexOf('/player/') === 0
-              || clean === '/discover' || clean.indexOf('/discover/') === 0
-              || clean === '/disclaimer'
-              || clean === '/403' || clean === '/404' || clean === '/500';
-            if (clean === '/torrents' || clean.indexOf('/torrents/') === 0) {
-              var qs = new URLSearchParams(location.search);
-              allowed = !!(qs.get('slug') || qs.get('id') || qs.get('contentId'));
-            }
-            if (!allowed) {
-              (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.protocol === 'file:' ? './dashboard.html' : '/dashboard'));
-              return;
-            }
+          if (demo && typeof popcornDemoAllowed === 'function' && !popcornDemoAllowed(path, location.search)) {
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.protocol === 'file:' ? './dashboard.html' : '/dashboard'));
+            return;
           }
         } catch (e) {}
       })();
@@ -398,9 +383,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         scheduleAuto();
       })();
     </script>
-    {/* Polices auto-hébergées (Josefin Sans, Jost, Outfit, IBM Plex Mono) — plus de Google Fonts. */}
-    <link rel="preload" href={isWebOS ? './fonts/jost-latin.woff2' : '/fonts/jost-latin.woff2'} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={isWebOS ? './fonts/josefin-sans-latin.woff2' : '/fonts/josefin-sans-latin.woff2'} as="font" type="font/woff2" crossorigin />
+    {/* Polices auto-hébergées. Pas de preload crossorigin : cassé en file:// webOS. */}
     <link rel="stylesheet" href={isWebOS ? './fonts/fonts.css' : '/fonts/fonts.css'} />
     <script>
       // Images TMDB : tailles adaptées, premières cartes prioritaires, cache persistant IndexedDB
@@ -566,7 +549,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
     <ServerConnectionCheck client:only="preact" />
     <Navbar client:only="preact" />
     <DemoExitBar client:only="preact" />
-    <DebugPanel client:idle="preact" />
+    <DebugPanel client:only="preact" />
     <!-- Main content -->
     <main class="app-main flex-1 w-full overflow-x-hidden safe-area-top" style="padding-top: calc(4rem + var(--safe-area-inset-top));">
       <slot />

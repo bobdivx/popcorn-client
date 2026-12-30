@@ -625,9 +625,24 @@ export const serverApi = new Proxy(realServerApi, {
         }
         return val;
       }
-      // Ne jamais retomber sur le backend réel (défaut 10.0.2.2 / 127.0.0.1) en démo.
+      // Méthodes locales / synchrones du client réel : ne pas les remplacer par une Promise.
+      const real = Reflect.get(target, prop, receiver);
+      if (typeof real !== 'function') return real;
+      if (
+        prop === 'isAuthenticated' ||
+        prop === 'getAccessToken' ||
+        prop === 'getCurrentUserId' ||
+        prop === 'getServerUrl' ||
+        prop === 'logout' ||
+        prop === 'getMe' ||
+        prop === 'addConnectionFailureListener' ||
+        prop === 'addConnectionSuccessListener'
+      ) {
+        return typeof real === 'function' ? real.bind(target) : real;
+      }
+      // Appel réseau non simulé : bloqué, sans réponse tableau générique.
       if (typeof prop === 'string' && prop !== 'then') {
-        return async () => ({ success: true, data: [] });
+        return async () => ({ success: false, error: 'NotAvailable', message: 'Indisponible en mode démo.' });
       }
     }
     return Reflect.get(target, prop, receiver);

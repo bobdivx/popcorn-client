@@ -228,22 +228,33 @@ export default function IndexRedirect() {
     // Pré-chargement du code de l'accueil pendant ce temps (http/https uniquement).
     if (canRenderHomeInPlace()) {
       void import('./dashboard/Dashboard').catch(() => {});
-      void import('../lib/client/server-api').then(({ serverApi: api }) => {
+      void Promise.all([
+        import('../lib/client/server-api'),
+        import('../lib/utils/library-display-config'),
+      ]).then(([{ serverApi: api }, { getLibraryDisplayConfig }]) => {
         if (!api.isAuthenticated() && !isDemoMode()) return;
-        void api.getDashboardDataPhase1?.().catch(() => {});
+        const prefs = getLibraryDisplayConfig();
+        const language = (() => {
+          try {
+            const raw = localStorage.getItem('popcorn_client_user_preferences');
+            const lang = raw ? JSON.parse(raw)?.language : '';
+            return typeof lang === 'string' && lang ? lang : 'fr';
+          } catch {
+            return 'fr';
+          }
+        })();
+        const opts = {
+          minSeeds: prefs.showZeroSeedTorrents ? 0 : 1,
+          popularLimit: Math.min(prefs.torrentsInitialLimit || 250, 500),
+          recentLimit: prefs.torrentsRecentLimit,
+          mediaLanguages: prefs.mediaLanguages,
+          minQuality: prefs.minQuality,
+        };
+        // Mêmes endpoints que l'accueil : le cache SWR / les GET en vol réutilisent ces réponses.
+        void api.getDashboardDataPhase1?.(language, opts).catch(() => {});
         void api.listResumeWatching?.({ limit: 50 }).catch(() => {});
         void api.getLibrary?.().catch(() => {});
       }).catch(() => {});
-    }
-    try {
-      const introHref = window.location.protocol === 'file:' ? './intro-5bda2c68.mp4' : '/intro-5bda2c68.mp4';
-      const link = document.createElement('link');
-      link.rel = 'preload';
-      link.as = 'video';
-      link.href = introHref;
-      document.head.appendChild(link);
-    } catch {
-      // ignore
     }
     return checkAndRedirect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -287,6 +298,49 @@ export default function IndexRedirect() {
       // ignore
     }
     replaceWebosAware(`${window.location.origin}/setup`);
+  };
+
+  const runBackgroundBootChecks = async (mounted: boolean) => {
+    try {
+      if (!isTauri() && window.location.protocol !== 'file:') {
+        const storedUrl = getStoredBackendUrlToVerify();
+        if (storedUrl) {
+          const probe = await probeBackendReachable(storedUrl);
+          if (!mounted) return;
+          if (!probe.reachable) {
+            const path = (window.location.pathname || '').replace(/\/+$/, '') || '/';
+            // Réglages serveur : laisser l'utilisateur corriger l'URL même si le serveur est down.
+            if (path === '/settings/server' || path.startsWith('/settings/server/')) return;
+            showUnreachable(storedUrl);
+            return;
+          }
+        }
+      }
+      const setupResponse = await serverApi.getSetupStatus();
+      if (!mounted) return;
+      if (setupResponse.success && setupResponse.data) {
+        if (setupResponse.data.backendReachable === false) {
+          const path = (window.location.pathname || '').replace(/\/+$/, '') || '/';
+          if (path.startsWith('/settings')) return;
+          const storedUrl = getStoredBackendUrlToVerify();
+          if (storedUrl) showUnreachable(storedUrl);
+          return;
+        }
+        if ((setupResponse.data as { hasUsers?: boolean }).hasUsers === false) {
+          goTo('/setup');
+          return;
+        }
+        if (setupResponse.data.needsSetup) {
+          const hasCloudAuth = typeof TokenManager?.getCloudAccessToken === 'function' && !!TokenManager.getCloudAccessToken();
+          if (!hasCloudAuth) goTo('/setup');
+        }
+      }
+      const meResponse = await serverApi.getMe();
+      if (!mounted) return;
+      if (!meResponse.success) goTo('/login');
+    } catch {
+      // l'accueil est déjà ouvert
+    }
   };
 
   const checkAndRedirect = () => {
@@ -462,6 +516,15 @@ export default function IndexRedirect() {
           }
         }
 
+        // Déjà connecté : ouvrir l'accueil tout de suite, puis vérifier en arrière-plan
+        // (sonde, setup, session). Un serveur down ne doit pas empêcher /settings/server.
+        if (serverApi.isAuthenticated() && (hasBackendUrl() || hasDeploymentBackend() || hasNetworkBackend())) {
+          goTo('/dashboard');
+          setLoading(false);
+          void runBackgroundBootChecks(mounted);
+          return;
+        }
+
         // Web : le serveur enregistré répond-il ? (ex. ancien domaine abandonné → 502 sans CORS,
         // toutes les requêtes échouent et l'app reste bloquée, y compris pour quitter le mode démo.)
         // Délai court + 1 réessai ; si toujours injoignable, on PROPOSE Réessayer / Changer de serveur
@@ -478,14 +541,6 @@ export default function IndexRedirect() {
               return;
             }
           }
-        }
-
-        // Déjà connecté avec un serveur : afficher l'accueil sans attendre health / setup.
-        if (serverApi.isAuthenticated() && (hasBackendUrl() || hasDeploymentBackend() || hasNetworkBackend())) {
-          goTo('/dashboard');
-          setLoading(false);
-          void serverApi.getSetupStatus().catch(() => {});
-          return;
         }
 
         setMessage(`Vérification du serveur... (tentative ${attemptRef.current + 1}/10)`);

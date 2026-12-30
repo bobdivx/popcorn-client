@@ -4,40 +4,18 @@ import type { DashboardData } from '../../../lib/client/types';
 import { useI18n } from '../../../lib/i18n/useI18n';
 import { getLibraryDisplayConfig } from '../../../lib/utils/library-display-config';
 import { onSwrUpdate } from '../../../lib/client/server-api/swrCache';
-
-const DASHBOARD_CACHE_KEY = 'popcorn_dashboard_phase1_v1';
-
-function readDashboardCache(): DashboardData | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(DASHBOARD_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { at?: number; data?: DashboardData };
-    if (!parsed?.data || !parsed.at || Date.now() - parsed.at > 24 * 60 * 60 * 1000) return null;
-    return parsed.data;
-  } catch {
-    return null;
-  }
-}
-
-function writeDashboardCache(data: DashboardData): void {
-  try {
-    localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify({ at: Date.now(), data }));
-  } catch {
-    // quota
-  }
-}
+import { readDashboardCache, writeDashboardCache } from '../../../lib/dashboard-cache';
 
 export function useDashboardData() {
   const { language } = useI18n();
-  const cached = readDashboardCache();
+  const cached = readDashboardCache(language);
   const [data, setData] = useState<DashboardData | null>(cached);
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async (silent = false) => {
     try {
-      if (!silent && !readDashboardCache()) setLoading(true);
+      if (!silent && !readDashboardCache(language)) setLoading(true);
       setError(null);
       const prefs = getLibraryDisplayConfig();
       const opts = {
@@ -55,7 +33,7 @@ export function useDashboardData() {
         return;
       }
       setData(phase1.data);
-      writeDashboardCache(phase1.data);
+      writeDashboardCache(language, phase1.data);
       if (!silent) setLoading(false);
 
       // Phase 2 : ajouts récents + torrents rapides, fusionnés dès réception.

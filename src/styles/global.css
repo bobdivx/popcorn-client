@@ -2043,7 +2043,7 @@ button, a, input, select, textarea {
 
 /* Typographie - Polices audacieuses pour TV */
 html {
-  font-family: 'Jost', system-ui, sans-serif;
+  font-family: 'Inter', 'Roboto', system-ui, sans-serif;
   font-weight: 500; /* Poids moyen pour lisibilité TV */
 }
 

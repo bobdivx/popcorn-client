@@ -397,27 +397,46 @@ export function createDemoServerApi(): Record<string, unknown> {
       ]);
     },
 
-    async getTorrentGroup(): Promise<ApiResponse<unknown>> {
+    async getTorrentGroup(slug?: string): Promise<ApiResponse<unknown>> {
+      const item = [...MOCK_MOVIES, ...MOCK_SERIES, MOCK_HERO].find((m) => m.id === slug) || MOCK_HERO;
+      const variant = {
+        id: item.id,
+        slug: item.id,
+        name: item.title,
+        cleanTitle: item.title,
+        title: item.title,
+        category: item.type === 'tv' ? 'SERIES' : 'FILMS',
+        tmdbType: item.type,
+        tmdb_type: item.type,
+        imageUrl: item.poster,
+        heroImageUrl: item.backdrop,
+        synopsis: item.overview,
+        vote_average: item.rating,
+        releaseDate: item.releaseDate,
+      };
       return success({
-        slug: 'demo-group',
-        title: MOCK_HERO.title,
-        variants: [],
-        torrents: [],
+        slug: item.id,
+        main_title: item.title,
+        title: item.title,
+        variants: [variant],
+        torrents: [variant],
       });
     },
     async getTorrentGroupByTmdbId(): Promise<ApiResponse<unknown>> {
-      return success({
-        slug: 'demo-group',
-        title: MOCK_HERO.title,
-        variants: [],
-        torrents: [],
-      });
+      return this.getTorrentGroup(MOCK_HERO.id);
     },
-    async getTorrentById(): Promise<ApiResponse<unknown>> {
+    async getTorrentById(id?: string): Promise<ApiResponse<unknown>> {
+      const item = [...MOCK_MOVIES, ...MOCK_SERIES, MOCK_HERO].find((m) => m.id === id) || MOCK_HERO;
       return success({
-        id: 'demo-1',
-        title: MOCK_HERO.title,
-        category: 'films',
+        id: item.id,
+        slug: item.id,
+        name: item.title,
+        cleanTitle: item.title,
+        title: item.title,
+        category: item.type === 'tv' ? 'series' : 'films',
+        tmdbType: item.type,
+        imageUrl: item.poster,
+        synopsis: item.overview,
       });
     },
     async search(): Promise<ApiResponse<unknown[]>> {

@@ -351,7 +351,9 @@ export class ServerApiClientBase {
   protected async backendRequestNetwork<T>(endpoint: string, options: RequestInit = {}, retryCount = 0, baseUrlOverride?: string): Promise<ApiResponse<T>> {
     if (!baseUrlOverride && typeof window !== 'undefined') {
       try {
-        if (isDemoMode() || isDemoLibraryBackendUrl(getBackendUrl())) {
+        // Mode démo UI : le proxy sert les données simulées. Le compte revue
+        // (bibliothèque DEMO_LIBRARY) passe aussi par ce proxy via isDemoMode().
+        if (isDemoMode()) {
           return { success: false, error: 'NotAvailable', message: 'Not available in this version.' };
         }
       } catch {
