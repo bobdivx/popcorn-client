@@ -12,7 +12,7 @@
  *    - Autres: http://127.0.0.1:3000
  */
 
-import { DEMO_LIBRARY_BACKEND_URL, normalizeOfficialUrl } from './domains';
+import { DEMO_LIBRARY_BACKEND_URL, isCloudClientHost, normalizeOfficialUrl } from './domains';
 import { replaceWebosAware } from './webos/mark-history-replace';
 
 export { DEMO_LIBRARY_BACKEND_URL };
@@ -152,6 +152,92 @@ function getDefaultBackendUrl(): string {
   return 'http://127.0.0.1:3000';
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = (hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0' || /^127\./.test(host);
+}
+
+function isPrivateLanHost(hostname: string): boolean {
+  const host = (hostname || '').toLowerCase();
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+  const m = host.match(/^172\.(\d{1,3})\./);
+  if (m) {
+    const n = Number(m[1]);
+    return n >= 16 && n <= 31;
+  }
+  return host.endsWith('.local') || host.endsWith('.lan');
+}
+
+/**
+ * Le défaut deviné (127.0.0.1 / 10.0.2.2) n'est légitime que pour un setup local :
+ * page localhost, LAN, émulateur Android, app Tauri, fichier local.
+ * Jamais sur le client hébergé, en démo, ni sur un téléphone réel sans URL enregistrée.
+ */
+export function canGuessDefaultBackend(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    if (isDemoMode()) return false;
+  } catch {
+    // ignore
+  }
+  const host = (window.location?.hostname || '').toLowerCase();
+  if (isCloudClientHost(host)) return false;
+  const proto = window.location?.protocol || '';
+  const w = window as unknown as Record<string, unknown>;
+  const tauri = !!(w.__TAURI_INTERNALS__ || w.__TAURI__ || w.__TAURI_IPC__);
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const android = /Android/i.test(ua);
+  const emulator = /sdk|Emulator|Android SDK/i.test(ua);
+  // Téléphone / TV Android réel : jamais 10.0.2.2 (réservé à l'émulateur).
+  if (android && !emulator) return false;
+  if (proto === 'file:') return true;
+  if (tauri && emulator) return true;
+  if (tauri && !android) return true;
+  if (isLoopbackHost(host)) return true;
+  return false;
+}
+
+/** URL backend réellement utilisable pour un appel réseau, ou chaîne vide. */
+export function getNetworkBackendUrl(): string {
+  try {
+    if (typeof window !== 'undefined' && isDemoMode()) return '';
+  } catch {
+    // ignore
+  }
+  if (hasBackendUrl()) {
+    const stored = getConfiguredBackendUrl();
+    if (stored && stored.trim()) return stored.trim().replace(/\/$/, '');
+  }
+  const envUrl = (typeof import.meta !== 'undefined' && (import.meta.env?.PUBLIC_BACKEND_URL || import.meta.env?.BACKEND_URL) || '')
+    .toString()
+    .trim()
+    .replace(/\/$/, '');
+  if (envUrl) return envUrl;
+  try {
+    if (typeof window !== 'undefined' && sessionStorage.getItem(RUNTIME_BACKEND_FLAG)) {
+      const stored = getConfiguredBackendUrl();
+      if (stored) return stored.trim().replace(/\/$/, '');
+    }
+  } catch {
+    // ignore
+  }
+  if (!canGuessDefaultBackend()) return '';
+  return getBackendUrl();
+}
+
+export function hasNetworkBackend(): boolean {
+  return !!getNetworkBackendUrl();
+}
+
+let runtimeConfigOnce: Promise<{ urlChanged: boolean }> | null = null;
+
+/** Charge /config.json une seule fois (Docker PUBLIC_BACKEND_URL). */
+export function ensureRuntimeConfig(): Promise<{ urlChanged: boolean }> {
+  if (!runtimeConfigOnce) runtimeConfigOnce = loadRuntimeConfig();
+  return runtimeConfigOnce;
+}
+
 /**
  * Indique si l'application tourne en mode démo (URL /demo ou env ou flag localStorage).
  * En mode démo, pas de setup/login et les fonctionnalités sont simulées.
@@ -247,7 +333,7 @@ export function getBackendUrl(): string {
         // Build partagé (ex. URL d'un ami figée au build) : ne jamais utiliser cette URL sur ce déploiement
         const stored = localStorage.getItem(STORAGE_KEY)?.trim().replace(/\/$/, '');
         if (stored) return normalizeOfficialUrl(stored) || stored;
-        return getDefaultBackendUrl();
+        return canGuessDefaultBackend() ? getDefaultBackendUrl() : '';
       }
       return envUrl;
     } catch {
@@ -284,9 +370,9 @@ export function getBackendUrl(): string {
     return demoUrl;
   }
 
-  // Valeur par défaut (détecte Android automatiquement)
-  const defaultUrl = getDefaultBackendUrl();
-  return defaultUrl;
+  // Valeur par défaut seulement pour un setup local légitime.
+  if (!canGuessDefaultBackend()) return '';
+  return getDefaultBackendUrl();
 }
 
 /**
@@ -311,7 +397,7 @@ export async function getBackendUrlAsync(): Promise<string> {
       if (envHost !== window.location.hostname) {
         const stored = localStorage.getItem(STORAGE_KEY)?.trim().replace(/\/$/, '');
         if (stored) return normalizeOfficialUrl(stored) || stored;
-        return await getDefaultBackendUrlAsync();
+        return canGuessDefaultBackend() ? await getDefaultBackendUrlAsync() : '';
       }
       return envUrlAsync;
     } catch {
@@ -348,7 +434,7 @@ export async function getBackendUrlAsync(): Promise<string> {
     return demoUrlAsync;
   }
 
-  // Valeur par défaut avec détection améliorée Android
+  if (!canGuessDefaultBackend()) return '';
   return await getDefaultBackendUrlAsync();
 }
 

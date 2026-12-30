@@ -195,6 +195,16 @@ export function createDemoServerApi(): Record<string, unknown> {
       return success({ status: 'ok', reachable: true });
     },
 
+    async logPlaybackEvent(): Promise<ApiResponse<void>> {
+      return success(undefined as unknown as void);
+    },
+    async listResumeWatching(): Promise<ApiResponse<unknown[]>> {
+      return success([]);
+    },
+    async discoverHighlights(): Promise<ApiResponse<{ results: unknown[] }>> {
+      return success({ results: [] });
+    },
+
     async getDashboardDataPhase1(): Promise<ApiResponse<DashboardData>> {
       return success({
         hero: {

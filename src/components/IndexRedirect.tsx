@@ -6,7 +6,8 @@ import {
   getBackendUrl,
   isDemoMode,
   setDemoMode,
-  loadRuntimeConfig,
+  ensureRuntimeConfig,
+  hasNetworkBackend,
   setBackendUrl,
   hasDeploymentBackend,
   hasBackendUrl,
@@ -227,6 +228,22 @@ export default function IndexRedirect() {
     // Pré-chargement du code de l'accueil pendant ce temps (http/https uniquement).
     if (canRenderHomeInPlace()) {
       void import('./dashboard/Dashboard').catch(() => {});
+      void import('../lib/client/server-api').then(({ serverApi: api }) => {
+        if (!api.isAuthenticated() && !isDemoMode()) return;
+        void api.getDashboardDataPhase1?.().catch(() => {});
+        void api.listResumeWatching?.({ limit: 50 }).catch(() => {});
+        void api.getLibrary?.().catch(() => {});
+      }).catch(() => {});
+    }
+    try {
+      const introHref = window.location.protocol === 'file:' ? './intro-5bda2c68.mp4' : '/intro-5bda2c68.mp4';
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'video';
+      link.href = introHref;
+      document.head.appendChild(link);
+    } catch {
+      // ignore
     }
     return checkAndRedirect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -397,7 +414,7 @@ export default function IndexRedirect() {
 
         // Restaurer l'URL backend depuis la config cloud avant toute vérification,
         // pour que les appareils déjà enregistrés (sauvegarde devices popcorn-web) ne retombent pas sur /setup.
-        await loadRuntimeConfig();
+        await ensureRuntimeConfig();
         if (!hasDeploymentBackend()) {
           try {
             const cloudConfig = await getUserConfig();
@@ -461,6 +478,14 @@ export default function IndexRedirect() {
               return;
             }
           }
+        }
+
+        // Déjà connecté avec un serveur : afficher l'accueil sans attendre health / setup.
+        if (serverApi.isAuthenticated() && (hasBackendUrl() || hasDeploymentBackend() || hasNetworkBackend())) {
+          goTo('/dashboard');
+          setLoading(false);
+          void serverApi.getSetupStatus().catch(() => {});
+          return;
         }
 
         setMessage(`Vérification du serveur... (tentative ${attemptRef.current + 1}/10)`);
@@ -544,8 +569,8 @@ export default function IndexRedirect() {
           }
         }
 
-        // Si la DB contient des utilisateurs, vérifier l'authentification
-        // Ne vérifier l'authentification que si on a un token
+        // Session déjà connue : ouvrir l'accueil tout de suite. getMe lit le stockage local ;
+        // un second getSetupStatus ne doit pas bloquer le premier rendu (API parfois très lente).
         if (!serverApi.isAuthenticated()) {
           setMessage('Vérification de l\'authentification...');
           goTo('/login');
@@ -553,29 +578,17 @@ export default function IndexRedirect() {
           return;
         }
 
-        // Vérifier si l'utilisateur est connecté
         setMessage('Validation de votre session...');
         const meResponse = await serverApi.getMe();
-        
         if (meResponse.success) {
-          // Utilisateur connecté, vérifier le setup
-          setMessage('Vérification de la configuration...');
-          const setupResponse2 = await serverApi.getSetupStatus();
-          
-          if (setupResponse2.success && setupResponse2.data) {
-            if (setupResponse2.data.backendReachable !== false && setupResponse2.data.needsSetup) {
+          goTo('/dashboard');
+          void serverApi.getSetupStatus().then((setupResponse2) => {
+            if (setupResponse2.success && setupResponse2.data?.backendReachable !== false && setupResponse2.data?.needsSetup) {
               const hasCloudAuth = typeof TokenManager?.getCloudAccessToken === 'function' && !!TokenManager.getCloudAccessToken();
               if (!hasCloudAuth) goTo('/setup');
-              else goTo('/dashboard');
-            } else {
-              goTo('/dashboard');
             }
-          } else {
-            // En cas d'erreur, rediriger vers le dashboard (ne pas bloquer l'utilisateur)
-            goTo('/dashboard');
-          }
+          }).catch(() => {});
         } else {
-          // Utilisateur non connecté (token invalide ou expiré)
           setMessage('Redirection vers la connexion...');
           goTo('/login');
         }

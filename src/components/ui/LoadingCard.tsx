@@ -36,7 +36,7 @@ export function LoadingCard({
   className = '',
 }: LoadingCardProps) {
   const defaultIcon = (
-    <img src="/popcorn_logo.png" alt="" class="w-full h-full object-contain loading-icon-logo" />
+    <img src="/popcorn_logo_ui.png" alt="" class="w-full h-full object-contain loading-icon-logo" />
   );
 
   return (

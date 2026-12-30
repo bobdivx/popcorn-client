@@ -625,6 +625,10 @@ export const serverApi = new Proxy(realServerApi, {
         }
         return val;
       }
+      // Ne jamais retomber sur le backend réel (défaut 10.0.2.2 / 127.0.0.1) en démo.
+      if (typeof prop === 'string' && prop !== 'then') {
+        return async () => ({ success: true, data: [] });
+      }
     }
     return Reflect.get(target, prop, receiver);
   },

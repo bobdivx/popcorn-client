@@ -4,6 +4,7 @@
  * (source de verite runtime, meme fichier que l'update-checker).
  */
 import { isWebOSTV } from './utils/device-detection';
+import { clientVersionFromFile, loadVersionFile } from './version-file';
 
 let cachedVersion = '';
 
@@ -44,11 +45,7 @@ export async function initClientVersion(): Promise<void> {
     if (c) cachedVersion = c;
   } catch { /* ignore */ }
   try {
-    const isFile = window.location?.protocol === 'file:';
-    const url = isFile ? './VERSION.json' : '/VERSION.json';
-    const r = await fetch(url, { cache: 'no-store' });
-    const j = await r.json().catch(() => null);
-    const v = j?.client?.version;
+    const v = clientVersionFromFile(await loadVersionFile());
     if (typeof v === 'string' && v) {
       cachedVersion = v;
       try { localStorage.setItem('popcorn_client_version', v); } catch { /* ignore */ }

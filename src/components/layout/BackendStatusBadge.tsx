@@ -55,11 +55,11 @@ export default function BackendStatusBadge({
   // Charger la version client depuis VERSION.json (public/)
   useEffect(() => {
     let cancelled = false;
-    fetch('/VERSION.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { client?: { version?: string } } | null) => {
-        if (!cancelled && data?.client?.version) setClientVersion(data.client.version);
-      })
+    import('../../lib/version-file')
+      .then(({ loadVersionFile, clientVersionFromFile }) => loadVersionFile().then((data) => {
+        const v = clientVersionFromFile(data);
+        if (!cancelled && v) setClientVersion(v);
+      }))
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);

@@ -103,7 +103,8 @@ export async function checkDockerUpdates(versions: {
   // Client: toujours lire /VERSION.json (source de vérité runtime)
   let clientLocal = versions.client || {};
   try {
-    const local = await fetchJson<{ client?: VersionStamp }>('/VERSION.json');
+    const { loadVersionFile } = await import('../version-file');
+    const local = (await loadVersionFile()) as { client?: VersionStamp } | null;
     if (local?.client) clientLocal = { ...clientLocal, ...local.client };
   } catch {
     /* ignore */

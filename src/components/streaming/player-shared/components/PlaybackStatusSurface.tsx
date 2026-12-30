@@ -443,7 +443,7 @@ export function PlaybackStatusSurface({
             </div>
           ) : (
             <div className="w-14 shrink-0 flex items-center justify-center border-r border-white/10 bg-black/30">
-              <img src="/popcorn_logo.png" alt="" className="w-7 h-7 object-contain opacity-80" />
+              <img src="/popcorn_logo_ui.png" alt="" className="w-7 h-7 object-contain opacity-80" />
             </div>
           )}
           <div className="flex-1 min-w-0 px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-center gap-3">

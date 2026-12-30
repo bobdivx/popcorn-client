@@ -12,7 +12,7 @@
   --ed-line-strong: rgba(255, 255, 255, 0.28);
   --ed-bg: #0c0d10;
   --ed-font-display: 'Josefin Sans', 'Jost', 'Outfit', system-ui, sans-serif;
-  --ed-font-body: 'Jost', 'Inter', system-ui, sans-serif;
+  --ed-font-body: 'Jost', system-ui, sans-serif;
   --ed-track-xl: 0.42em;
   --ed-track-md: 0.28em;
   --ed-track-sm: 0.2em;

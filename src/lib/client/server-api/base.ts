@@ -5,7 +5,7 @@
  */
 
 import type { ApiResponse, AuthResponse } from './types.js';
-import { getBackendUrl, isDemoLibraryBackendUrl } from '../../backend-config.js';
+import { ensureRuntimeConfig, getBackendUrl, getNetworkBackendUrl, isDemoLibraryBackendUrl, isDemoMode } from '../../backend-config.js';
 import { isCloudClientHost } from '../../domains';
 import { isTauri } from '../../utils/tauri.js';
 import { isBlockedApiUrl } from '../../distribution.js';
@@ -42,8 +42,8 @@ export class ServerApiClientBase {
   }
 
   protected getBackendBaseUrl(): string {
-    const raw = getBackendUrl();
-    return (raw || 'http://127.0.0.1:3000').trim().replace(/\/$/, '');
+    const raw = getNetworkBackendUrl() || getBackendUrl();
+    return (raw || '').trim().replace(/\/$/, '');
   }
 
   /**
@@ -349,7 +349,22 @@ export class ServerApiClientBase {
   }
 
   protected async backendRequestNetwork<T>(endpoint: string, options: RequestInit = {}, retryCount = 0, baseUrlOverride?: string): Promise<ApiResponse<T>> {
+    if (!baseUrlOverride && typeof window !== 'undefined') {
+      try {
+        if (isDemoMode() || isDemoLibraryBackendUrl(getBackendUrl())) {
+          return { success: false, error: 'NotAvailable', message: 'Not available in this version.' };
+        }
+      } catch {
+        // ignore
+      }
+      if (!this.getBackendBaseUrl()) {
+        await ensureRuntimeConfig();
+      }
+    }
     const base = baseUrlOverride ?? this.getBackendBaseUrl();
+    if (!base) {
+      return { success: false, error: 'ConnectionError', message: 'Aucun serveur configuré.' };
+    }
     let finalEndpoint = endpoint;
     if (endpoint.includes('/api/torrents/list') || endpoint.includes('/api/torrents/fast')) {
       const uid = this.getCurrentUserId();
@@ -644,8 +659,7 @@ export class ServerApiClientBase {
   }
 
   getServerUrl(): string {
-    const backend = this.getBackendBaseUrl();
-    return backend || 'http://127.0.0.1:3000';
+    return this.getBackendBaseUrl();
   }
 
   protected loadTokens(): void {

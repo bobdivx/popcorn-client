@@ -10,7 +10,7 @@
  * (menus, étapes du wizard) ; `useServerCapabilities()` charge / rafraîchit et notifie.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { getBackendUrl } from './backend-config';
+import { ensureRuntimeConfig, getNetworkBackendUrl, isDemoMode } from './backend-config';
 
 export interface CapabilityFeatures {
   player: boolean;
@@ -111,7 +111,7 @@ function normalizeUrl(url: string | null | undefined): string {
 
 function currentBackendUrl(): string {
   try {
-    return normalizeUrl(getBackendUrl());
+    return normalizeUrl(getNetworkBackendUrl());
   } catch {
     return '';
   }
@@ -328,8 +328,22 @@ export function hasInstalledModuleProviding(capability: string): boolean {
 
 /** Charge (ou recharge) les capacités du serveur courant. Ne jette jamais. */
 export function loadCapabilities(options: { force?: boolean } = {}): Promise<ServerCapabilities | null> {
+  if (typeof window !== 'undefined') {
+    try {
+      if (isDemoMode()) return Promise.resolve(getCachedCapabilities());
+    } catch {
+      // ignore
+    }
+  }
   const backendUrl = currentBackendUrl();
-  if (!backendUrl) return Promise.resolve(null);
+  if (!backendUrl) {
+    if (typeof window === 'undefined') return Promise.resolve(null);
+    return ensureRuntimeConfig().then(() => {
+      const again = currentBackendUrl();
+      if (!again) return getCachedCapabilities();
+      return loadCapabilities(options);
+    });
+  }
   const cached = getCachedCapabilities();
   if (!options.force && cached && Date.now() - cached.fetchedAt < TTL_MS) return Promise.resolve(cached);
   if (inflight) {

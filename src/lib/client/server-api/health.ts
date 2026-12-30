@@ -161,10 +161,19 @@ export const healthMethods = {
       };
     }
 
-    const usersCount = await this.backendRequest<number>('/api/client/auth/users/count', { method: 'GET' });
+    const userId = this.getCurrentUserId();
+    const [usersCount, indexersRes, tmdbRes] = await Promise.all([
+      this.backendRequest<number>('/api/client/auth/users/count', { method: 'GET' }),
+      this.backendRequest<any[]>('/api/client/admin/indexers', { method: 'GET' }),
+      userId
+        ? this.backendRequest<{ has_key?: boolean }>('/api/tmdb/key', {
+            method: 'GET',
+            headers: { 'X-User-ID': userId },
+          })
+        : Promise.resolve({ success: false } as { success: boolean; data?: { has_key?: boolean } }),
+    ]);
     const hasUsers = usersCount.success ? (typeof usersCount.data === 'number' ? usersCount.data > 0 : false) : false;
 
-    const indexersRes = await this.backendRequest<any[]>('/api/client/admin/indexers', { method: 'GET' });
     const hasIndexers = indexersRes.success
       ? (Array.isArray(indexersRes.data) ? indexersRes.data.some((i: any) => i?.is_enabled === 1 || i?.is_enabled === true) : false)
       : false;
@@ -172,16 +181,7 @@ export const healthMethods = {
     const downloadLocation = PreferencesManager.getDownloadLocation();
     const hasDownloadLocation = !!(downloadLocation && downloadLocation.trim());
 
-    // Vérifier si une clé TMDB est configurée (obligatoire pour le wizard → afficher l'étape TMDB si absente)
-    let hasTmdbKey = false;
-    const userId = this.getCurrentUserId();
-    if (userId) {
-      const tmdbRes = await this.backendRequest<{ has_key?: boolean }>('/api/tmdb/key', {
-        method: 'GET',
-        headers: { 'X-User-ID': userId },
-      });
-      hasTmdbKey = tmdbRes.success && (tmdbRes.data?.has_key === true || (tmdbRes.data as any)?.has_key === 1);
-    }
+    const hasTmdbKey = !!(userId && tmdbRes.success && (tmdbRes.data?.has_key === true || (tmdbRes.data as any)?.has_key === 1));
 
     // Critère principal pour dire "setup requis" au niveau global :
     // - aucun user sur le backend => vraie première installation (bloquante)

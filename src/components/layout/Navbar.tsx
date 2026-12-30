@@ -37,8 +37,22 @@ export default function Navbar() {
   const { t, language, setLanguage, availableLanguages } = useI18n();
   const [isScrolled, setIsScrolled] = useState(false);
   const [currentPath, setCurrentPath] = useState('');
-  const [user, setUser] = useState<{ id: string; email: string; display_name?: string | null } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<{ id: string; email: string; display_name?: string | null } | null>(() => {
+    try {
+      const cached = TokenManager.getUser?.();
+      if (cached?.id) return { id: cached.id, email: cached.email || '', display_name: cached.display_name ?? null };
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(() => {
+    try {
+      return !TokenManager.getUser?.()?.id && !isDemoMode();
+    } catch {
+      return true;
+    }
+  });
   const [profile, setProfile] = useState(() => getLocalProfile());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [useHamburger, setUseHamburger] = useState(false);
@@ -280,7 +294,7 @@ export default function Navbar() {
               aria-label="Popcornn"
             >
               <img
-                src="/popcorn_logo.png"
+                src="/popcorn_logo_ui.png"
                 alt="Popcornn"
                 className="w-8 h-8 sm:w-9 sm:h-9 lg:w-11 lg:h-11 tv:w-12 tv:h-12 object-contain flex-shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:drop-shadow-[0_0_10px_rgba(242,84,91,0.8)]"
                 loading="eager"

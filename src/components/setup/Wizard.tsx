@@ -482,7 +482,7 @@ export default function Wizard() {
       {/* ── Rail des étapes (desktop / TV) ── */}
       <aside class="wz-rail" aria-label={tr('wizard.shell.setup', 'Configuration')}>
         <div class="wz-brand">
-          <img class="wz-brand__logo" src="/popcorn_logo.png" alt="" />
+          <img class="wz-brand__logo" src="/popcorn_logo_ui.png" alt="" />
           <div>
             <span class="wz-brand__name">Popcornn</span>
             <span class="wz-brand__sub">{tr('wizard.shell.setup', 'Configuration')}</span>
@@ -533,7 +533,7 @@ export default function Wizard() {
         <div class="wz-topbar">
           <div class="wz-topbar__row">
             <div class="wz-topbar__brand">
-              <img src="/popcorn_logo.png" alt="" />
+              <img src="/popcorn_logo_ui.png" alt="" />
               <span>Popcornn</span>
             </div>
             <span class="wz-topbar__count">

@@ -57,7 +57,7 @@ export default function RegisterPageShell() {
 
       <div data-register-item className="mb-8 relative z-10">
         <img
-          src="/popcorn_logo.png"
+          src="/popcorn_logo_ui.png"
           alt="Popcornn"
           className="w-20 h-20 sm:w-24 sm:h-24 object-contain mx-auto drop-shadow-[0_0_32px_rgba(242,84,91,0.4)]"
           loading="eager"

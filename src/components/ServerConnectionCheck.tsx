@@ -9,7 +9,7 @@ import { serverApi } from '../lib/client/server-api';
 import { hasBackendUrl } from '../lib/backend-config.js';
 import { updateChecker } from '../lib/services/update-checker.js';
 import { redirectTo, normalizePath } from '../lib/utils/navigation.js';
-import { loadRuntimeConfig, setBackendUrl, hasDeploymentBackend, isDemoLibraryBackendUrl } from '../lib/backend-config.js';
+import { ensureRuntimeConfig, setBackendUrl, hasDeploymentBackend, isDemoLibraryBackendUrl } from '../lib/backend-config.js';
 import { getUserConfig } from '../lib/api/popcorn-web.js';
 import { TokenManager } from '../lib/client/storage.js';
 import { FullScreenLoadingOverlay } from './ui/design-system';
@@ -68,7 +68,7 @@ export default function ServerConnectionCheck() {
       }
 
       // En Docker : charger /config.json (généré depuis PUBLIC_BACKEND_URL) avant toute logique
-      const runtimeResult = await loadRuntimeConfig();
+      const runtimeResult = await ensureRuntimeConfig();
       if (cancelled) return;
       // Si l'URL backend a changé (ex. mise à jour des images Docker), invalider la session
       // pour éviter d'envoyer d'anciens tokens au nouveau backend
