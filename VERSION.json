@@ -1,9 +1,9 @@
 {
   "client": {
-    "version": "1.4.38",
-    "build": 344,
-    "gitSha": "a83df3b",
-    "builtAt": "2026-12-30T12:33:07Z",
+    "version": "1.4.39",
+    "build": 345,
+    "gitSha": "29ed70e",
+    "builtAt": "2026-12-30T17:25:48Z",
     "channel": "dev"
   },
   "server": {
