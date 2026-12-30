@@ -19,6 +19,7 @@ import { dbgLog } from '../../../lib/debug/debug-store';
 import { StepHeader, StepLoading, Alert, Spinner, IconArrowLeft, IconArrowRight } from '../wizardUi';
 import { LocalAccountSetup } from './LocalAccountSetup';
 import { isLocalAccountSetupEnabled, shouldOfferLocalAccount } from '../../../lib/setup/local-account-setup';
+import HostedDemoEntry from '../../auth/HostedDemoEntry';
 
 interface AuthStepProps {
   focusedButtonIndex: number;
@@ -885,7 +886,7 @@ export function AuthStep({ focusedButtonIndex, buttonRefs, onNext, onStatusChang
               <div class="auth-qr-side">
                 <span class="auth-qr-side__title">Connexion rapide</span>
                 <p class="auth-qr-side__desc">
-                  Scannez le QR code depuis l'app Popcorn ou popcorn-web
+                  Scannez le QR code depuis l'app Popcornn ou le site popcornn.jeser.app
                 </p>
                 <QuickConnectStep
                   focusedButtonIndex={focusedButtonIndex}
@@ -974,6 +975,7 @@ export function AuthStep({ focusedButtonIndex, buttonRefs, onNext, onStatusChang
           )}
         </>
       )}
+      {view !== '2fa' && <HostedDemoEntry className="hosted-demo-entry--setup" />}
     </div>
   );
 }

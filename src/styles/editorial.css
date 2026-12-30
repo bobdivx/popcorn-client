@@ -1550,3 +1550,203 @@ html[data-tv-platform] .card {
     transform: none !important;
   }
 }
+
+/* ---------- Accent éditorial prioritaire sur le pack Tesla (bleu) ----------
+   Le pack par défaut reste tesla pour les surfaces, mais l'accent produit est
+   le corail #f2545b. Ces règles viennent après ui-packs.css. */
+html[data-editorial][data-ui-pack="tesla"] {
+  --neon-violet: #f2545b;
+  --neon-violet-glow: rgba(242, 84, 91, 0.5);
+  --ds-accent-violet: #f2545b;
+  --ds-accent-violet-muted: rgba(242, 84, 91, 0.16);
+  --ed-accent: #f2545b;
+  --ed-accent-hover: #ff6a70;
+  --p: 62% 0.19 18;
+  --pc: 100% 0 0;
+}
+html[data-editorial][data-ui-pack="tesla"][data-theme="dark"] [class*="text-primary-"],
+html[data-editorial][data-ui-pack="tesla"][data-theme="dark"] [class*="text-purple-"],
+html[data-editorial][data-ui-pack="tesla"][data-theme="dark"] [class*="text-violet-"],
+html[data-editorial][data-ui-pack="tesla"]:not([data-theme="dark"]) [class*="text-primary-"],
+html[data-editorial][data-ui-pack="tesla"]:not([data-theme="dark"]) [class*="text-purple-"],
+html[data-editorial][data-ui-pack="tesla"]:not([data-theme="dark"]) [class*="text-violet-"] {
+  color: #f2545b !important;
+}
+html[data-editorial][data-ui-pack="tesla"] .btn-primary,
+html[data-editorial][data-ui-pack="tesla"] .bg-primary-600,
+html[data-editorial][data-ui-pack="tesla"] .bg-primary-500,
+html[data-editorial][data-ui-pack="tesla"] nav .gtv-pill-btn-primary,
+html[data-editorial][data-ui-pack="tesla"] nav .gtv-pill-btn.gtv-pill-btn-primary,
+html[data-editorial][data-ui-pack="tesla"] nav .gtv-icon-btn.bg-primary-600,
+html[data-editorial][data-ui-pack="tesla"] nav .dropdown-menu-mobile a.bg-primary-600 {
+  background: #f2545b !important;
+  background-color: #f2545b !important;
+  border-color: #f2545b !important;
+  color: #fff !important;
+}
+html[data-editorial][data-ui-pack="tesla"] nav .gtv-pill-btn-primary:hover,
+html[data-editorial][data-ui-pack="tesla"] .btn-primary:hover {
+  background: #e03a42 !important;
+  background-color: #e03a42 !important;
+  border-color: #e03a42 !important;
+}
+
+/* Thème clair : accent corail plus sombre pour le contraste, fonds papier. */
+html[data-editorial][data-theme="light"] {
+  --ed-bg: #f0f0f2;
+  --ed-ink: #18181b;
+  --ed-ink-dim: rgba(24, 24, 27, 0.68);
+  --ed-ink-faint: rgba(24, 24, 27, 0.42);
+  --ed-line: rgba(24, 24, 27, 0.1);
+  --ed-line-strong: rgba(24, 24, 27, 0.28);
+  --ed-accent: #bd2a31;
+  --ed-accent-hover: #9c262c;
+}
+html[data-editorial][data-theme="light"][data-ui-pack="tesla"] [class*="text-primary-"],
+html[data-editorial][data-theme="light"][data-ui-pack="tesla"] [class*="text-purple-"],
+html[data-editorial][data-theme="light"][data-ui-pack="tesla"] [class*="text-violet-"] {
+  color: #bd2a31 !important;
+}
+html[data-editorial][data-theme="light"] body {
+  background: #f0f0f2;
+  color: #18181b;
+}
+
+/* Écrans connexion / inscription / démarrage */
+html[data-editorial] .login-screen-title {
+  font-family: var(--ed-font-display);
+  font-weight: 300 !important;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ed-ink);
+}
+html[data-editorial] .login-screen-tab {
+  font-family: var(--ed-font-display);
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ed-ink-dim);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+}
+html[data-editorial] .login-screen-tab.is-active {
+  color: var(--ed-accent);
+  border-bottom-color: var(--ed-accent);
+}
+html[data-editorial] .login-screen-tab:focus-visible,
+html[data-editorial] .hosted-demo-entry__btn:focus-visible,
+html[data-editorial] .gtv-pill-btn:focus-visible,
+html[data-editorial] .gtv-pill-btn-primary:focus-visible {
+  outline: 3px solid var(--ed-accent) !important;
+  outline-offset: 3px !important;
+}
+html[data-editorial] .login-screen-status {
+  color: var(--ed-accent);
+}
+html[data-editorial] .hosted-demo-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  text-align: center;
+}
+html[data-editorial] .hosted-demo-entry__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 16rem;
+  padding: 0.7rem 1.4rem;
+  border: 1px solid var(--ed-accent);
+  background: transparent;
+  color: var(--ed-ink);
+  font-family: var(--ed-font-display);
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-decoration: none;
+  font-size: 0.78rem;
+}
+html[data-editorial] .hosted-demo-entry__btn:hover {
+  background: rgba(242, 84, 91, 0.12);
+  color: var(--ed-ink);
+}
+html[data-editorial] .hosted-demo-entry__hint {
+  margin: 0;
+  color: var(--ed-ink-dim);
+  font-size: 0.78rem;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+}
+html[data-editorial] .hosted-demo-entry--setup {
+  margin-top: 1.25rem;
+}
+html[data-editorial][data-theme="light"] .hosted-demo-entry__btn {
+  color: #18181b;
+  border-color: #bd2a31;
+}
+html[data-editorial][data-theme="light"] .login-screen-title {
+  color: #18181b;
+}
+html[data-editorial][data-theme="light"] .login-screen {
+  background: #f0f0f2 !important;
+  color: #18181b;
+}
+html[data-editorial][data-theme="light"] .login-screen-card {
+  background: #ffffff !important;
+  color: #18181b !important;
+  border-color: rgba(24, 24, 27, 0.14) !important;
+  box-shadow: 0 12px 40px rgba(24, 24, 27, 0.08);
+}
+html[data-editorial][data-theme="light"] .login-screen-card label,
+html[data-editorial][data-theme="light"] .login-screen-card .text-white,
+html[data-editorial][data-theme="light"] .login-screen-card p,
+html[data-editorial][data-theme="light"] .login-screen-card span {
+  color: #18181b;
+}
+html[data-editorial][data-theme="light"] .login-screen-card button.text-white,
+html[data-editorial][data-theme="light"] .login-screen-card .form-tv-button,
+html[data-editorial][data-theme="light"] .login-screen-card button.bg-primary {
+  color: #ffffff !important;
+}
+html[data-editorial][data-theme="light"] .login-screen-card a.text-white,
+html[data-editorial][data-theme="light"] .login-screen-card a.text-primary-400,
+html[data-editorial][data-theme="light"] .login-screen-card a:hover {
+  color: #bd2a31 !important;
+}
+html[data-editorial][data-theme="light"] .login-screen-card .text-gray-400,
+html[data-editorial][data-theme="light"] .login-screen-card .text-gray-500,
+html[data-editorial][data-theme="light"] .login-screen .text-gray-400 {
+  color: #3f3f46 !important;
+}
+html[data-editorial][data-theme="light"] .login-screen-card input,
+html[data-editorial][data-theme="light"] .login-screen-card .form-tv-input {
+  background: #f6f6f7 !important;
+  color: #18181b !important;
+  border-color: rgba(24, 24, 27, 0.22) !important;
+}
+html[data-editorial][data-theme="light"] .login-screen-card input::placeholder,
+html[data-editorial][data-theme="light"] .login-screen-card .form-tv-input::placeholder {
+  color: #52525b !important;
+  opacity: 1;
+}
+html[data-editorial][data-theme="light"] .login-screen-tab {
+  color: #3f3f46;
+}
+html[data-editorial][data-theme="light"] .login-screen-tab.is-active {
+  color: #bd2a31;
+  border-bottom-color: #bd2a31;
+}
+html[data-editorial][data-theme="light"] .login-screen a {
+  color: #18181b;
+}
+html[data-editorial][data-theme="light"] .wz-root {
+  background: #f0f0f2;
+  color: #18181b;
+}
+html[data-editorial][data-theme="light"] .wz-root .wz-title,
+html[data-editorial][data-theme="light"] .wz-root .wz-lead,
+html[data-editorial][data-theme="light"] .wz-root .wz-kicker {
+  color: #18181b;
+}

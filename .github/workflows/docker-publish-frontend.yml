@@ -15,7 +15,7 @@ jobs:
   promote-on-main:
     name: Promote dev → production (no build)
     runs-on: [self-hosted, linux, x64, devforge]
-    timeout-minutes: 90
+    timeout-minutes: 45
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     permissions:
       contents: write
@@ -63,14 +63,6 @@ jobs:
             echo "version=1.0.1" >> $GITHUB_OUTPUT
           fi
 
-      - name: Commit version update
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add VERSION.json
-          git commit -m "chore: bump client version to ${{ steps.increment_version.outputs.version }} (Docker)" || true
-          git push || true
-
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
@@ -94,6 +86,14 @@ jobs:
           docker push "${IMAGE}:${V}"
           docker push "${IMAGE}:latest"
 
+      - name: Commit version update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add VERSION.json
+          git commit -m "chore: bump client version to ${{ steps.increment_version.outputs.version }} (Docker)" || true
+          git push || true
+
       - name: Trigger Watchtower Webhook
         continue-on-error: true
         env:
@@ -105,7 +105,7 @@ jobs:
 
   build-and-push:
     runs-on: [self-hosted, linux, x64, devforge]
-    timeout-minutes: 90
+    timeout-minutes: 45
     # Ne construire que sur dev et tags ; sur main on fait seulement promote (job promote-on-main)
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master')
     permissions:
@@ -206,15 +206,6 @@ jobs:
             echo "⚠️ VERSION.json introuvable, utilisation de la version par défaut: ${VERSION}"
           fi
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
-
-      - name: Commit version update
-        if: github.event_name != 'pull_request' && steps.increment_version.outputs.version != ''
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add VERSION.json
-          git commit -m "chore: bump client version to ${{ steps.increment_version.outputs.version }} (Docker)" || echo "Aucun changement à commiter"
-          git push || echo "Push échoué (peut-être déjà à jour)"
 
       - name: Fix Docker socket permissions
         run: |
@@ -386,40 +377,55 @@ jobs:
           echo "Repository: ${{ steps.check_creds.outputs.username }}/popcorn-frontend"
           echo "Tags: ${{ join(steps.meta.outputs.tags, ', ') }}"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        timeout-minutes: 10
+        run: npm ci
+
+      - name: Build static frontend on the native runner
+        timeout-minutes: 20
+        run: |
+          node scripts/copy-version.js || true
+          timeout 20m npm run build
+          test -f dist/index.html
+
       - name: Build and push Docker image (attempt 1)
         id: build_push
         if: github.event_name != 'pull_request'
         continue-on-error: true
+        timeout-minutes: 20
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: ./docker/Dockerfile.runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_GIT_SHA=${{ github.sha }}
             APP_BUILD_REF=${{ github.ref_name }}
-          cache-from: type=registry,ref=${{ steps.check_creds.outputs.username }}/popcorn-frontend:buildcache
-          cache-to: type=registry,ref=${{ steps.check_creds.outputs.username }}/popcorn-frontend:buildcache,mode=max
           platforms: linux/amd64,linux/arm64
 
       # Retry en cas d’échec réseau (connection reset by peer, DNS, etc.)
       - name: Build and push Docker image (retry)
         id: build_push_retry
         if: github.event_name != 'pull_request' && steps.build_push.outcome == 'failure'
+        timeout-minutes: 20
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: ./docker/Dockerfile.runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_GIT_SHA=${{ github.sha }}
             APP_BUILD_REF=${{ github.ref_name }}
-          cache-from: type=registry,ref=${{ steps.check_creds.outputs.username }}/popcorn-frontend:buildcache
-          cache-to: type=registry,ref=${{ steps.check_creds.outputs.username }}/popcorn-frontend:buildcache,mode=max
           platforms: linux/amd64,linux/arm64
 
       - name: Fail job if build and push failed (including retry)
@@ -430,12 +436,22 @@ jobs:
           echo "Documentation : docs/TROUBLESHOOTING_DOCKER_RUNNER_DNS.md"
           exit 1
 
+      - name: Commit version update
+        if: github.event_name != 'pull_request' && steps.increment_version.outputs.version != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add VERSION.json
+          git commit -m "chore: bump client version to ${{ steps.increment_version.outputs.version }} (Docker)" || echo "Aucun changement à commiter"
+          git push || echo "Push échoué (peut-être déjà à jour)"
+
       - name: Build Docker image (no push)
         if: github.event_name == 'pull_request'
+        timeout-minutes: 20
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: ./docker/Dockerfile.runtime
           push: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

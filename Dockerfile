@@ -1,18 +1,22 @@
 # Dockerfile multi-stage pour le frontend Astro Popcorn
 # Build depuis la racine du repo : docker build -t popcorn-client .
-# Coolify : Build Pack = Dockerfile (chemin par défaut ./Dockerfile), port 80
-# Stage 1: Build
+# Coolify / DevForge : Build Pack = Dockerfile (chemin par défaut ./Dockerfile), port 80
+# Compatible avec le builder Docker classique (sans BuildKit) utilisé par certains déploiements.
+#
+# La CI multi-arch n'utilise PAS ce fichier pour compiler sous QEMU : elle construit
+# le site statique une fois sur le runner natif, puis docker/Dockerfile.runtime.
 FROM node:22-alpine AS builder
 
-# Installer les dépendances nécessaires
-RUN apk add --no-cache libc6-compat
+# libc6-compat : modules natifs éventuels. coreutils : timeout GNU pour faire
+# échouer un build bloqué avant le délai du job CI.
+RUN apk add --no-cache libc6-compat coreutils
 
 WORKDIR /app
 
 # Copier les fichiers de dépendances d'abord (pour le cache Docker)
 COPY package.json package-lock.json* .npmrc* ./
 
-# Réduire les échecs réseau en CI (timeouts, émulation arm64)
+# Réduire les échecs réseau en CI
 RUN npm config set fetch-retries 5 && \
     npm config set fetch-retry-mintimeout 20000 && \
     npm config set fetch-retry-maxtimeout 120000 && \
@@ -27,8 +31,9 @@ COPY . .
 # Garantir VERSION.json dans public/ (source de vérité runtime)
 RUN node scripts/copy-version.js || true
 
-# Builder l'application Astro
-RUN npm run build
+# Builder l'application Astro. 20 min : un build natif tient en quelques minutes ;
+# un blocage ne doit plus consommer le timeout de 90 min du workflow.
+RUN timeout 20m npm run build
 
 # Stage 2: Runtime avec nginx
 FROM nginx:alpine

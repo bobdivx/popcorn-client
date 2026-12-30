@@ -1,0 +1,40 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+describe('Dockerfile frontend', () => {
+  const dockerfiles = ['Dockerfile', 'docker/Dockerfile'];
+
+  for (const file of dockerfiles) {
+    it(`${file} reste constructible sans BuildKit et limite la durée du build`, () => {
+      const text = readFileSync(resolve(file), 'utf8');
+      expect(text).toMatch(/FROM node:22-alpine AS builder/);
+      expect(text).not.toMatch(/FROM --platform=/);
+      expect(text).toMatch(/timeout 20m npm run build/);
+      expect(text).toMatch(/FROM nginx:alpine/);
+      expect(text).toMatch(/COPY --from=builder \/app\/dist/);
+    });
+  }
+
+  it('docker/Dockerfile.runtime embarque un dist déjà construit', () => {
+    const text = readFileSync(resolve('docker/Dockerfile.runtime'), 'utf8');
+    expect(text).toMatch(/FROM nginx:alpine/);
+    expect(text).toMatch(/COPY dist \/usr\/share\/nginx\/html/);
+    expect(text).toMatch(/COPY --chmod=755 docker\/docker-entrypoint.sh/);
+    expect(text).not.toMatch(/npm run build/);
+    expect(text).not.toMatch(/RUN chmod/);
+  });
+
+  it('le workflow Docker ne commit VERSION.json qu’après publication', () => {
+    const workflow = readFileSync(resolve('.github/workflows/docker-publish-frontend.yml'), 'utf8');
+    const buildJob = workflow.slice(workflow.indexOf('build-and-push:'));
+    const commitIdx = buildJob.indexOf('Commit version update');
+    const pushIdx = buildJob.indexOf('Build and push Docker image (attempt 1)');
+    expect(commitIdx).toBeGreaterThan(-1);
+    expect(pushIdx).toBeGreaterThan(-1);
+    expect(commitIdx).toBeGreaterThan(pushIdx);
+    expect(workflow).toMatch(/docker\/Dockerfile.runtime/);
+    expect(workflow).toMatch(/timeout 20m npm run build/);
+    expect(buildJob).toMatch(/timeout-minutes: 20/);
+  });
+});

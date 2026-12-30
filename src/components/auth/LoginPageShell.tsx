@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { animate, stagger } from 'motion';
 import LoginForm from '../LoginForm';
 import WebOSClientAddressCard from '../settings/WebOSClientAddressCard';
+import HostedDemoEntry from './HostedDemoEntry';
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return false;
@@ -47,7 +48,7 @@ export default function LoginPageShell({ serverLinkLabel }: { serverLinkLabel: s
   return (
     <div
       ref={ref}
-      className="relative flex flex-col justify-center items-center min-h-screen bg-black px-4 py-16 overflow-hidden [html[data-tv-platform='true']_&]:p-8 [html[data-tv-platform='true']_&]:py-12"
+      className="login-screen relative flex flex-col justify-center items-center min-h-screen bg-black px-4 py-16 overflow-hidden [html[data-tv-platform='true']_&]:p-8 [html[data-tv-platform='true']_&]:py-12"
     >
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(242,84,91,0.2),_transparent_55%)]"
@@ -70,6 +71,10 @@ export default function LoginPageShell({ serverLinkLabel }: { serverLinkLabel: s
 
       <div data-login-item className="relative z-10 w-full flex justify-center">
         <LoginForm />
+      </div>
+
+      <div data-login-item className="mt-6 w-full max-w-md relative z-10">
+        <HostedDemoEntry />
       </div>
 
       <div data-login-item className="mt-6 text-center relative z-10">

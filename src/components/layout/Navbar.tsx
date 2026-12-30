@@ -440,8 +440,10 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => exitDemoMode()}
-                className="hidden xl:inline-flex flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-600/90 text-white hover:bg-amber-500 transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-gray-900 whitespace-nowrap"
+                className="hidden xl:inline-flex flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#f2545b] text-white hover:bg-[#e03a42] transition-colors focus:outline-none focus:ring-2 focus:ring-[#f2545b] focus:ring-offset-2 focus:ring-offset-gray-900 whitespace-nowrap"
                 title={t('demo.exitDemo')}
+                data-focusable
+                tabIndex={0}
               >
                 {t('demo.exitDemo')}
               </button>

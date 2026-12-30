@@ -121,7 +121,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
     </script>
     <style is:inline>
       #popcorn-demo-exit-static { display: none; }
-      html[data-show-demo-exit] #popcorn-demo-exit-static {
+      html[data-show-demo-exit]:not(:has([data-demo-exit-bar])) #popcorn-demo-exit-static {
         display: flex;
         position: fixed;
         z-index: 10002;
@@ -132,7 +132,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         align-items: center;
         justify-content: center;
         border-radius: 12px;
-        background: #d97706;
+        background: #f2545b;
         color: #fff;
         font: 600 16px/1.2 system-ui, sans-serif;
         text-decoration: none;
@@ -543,7 +543,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         <p id="popcorn-loading-error" class="pl-boot-error mt-3 max-w-lg text-center px-3 py-2 text-sm font-medium hidden" style="display: none;"></p>
       </div>
     </div>
-    <a id="popcorn-demo-exit-static" href="/?exitDemo=1">Quitter le mode démo</a>
+    <a id="popcorn-demo-exit-static" href="/?exitDemo=1" data-focusable tabindex="0">Quitter le mode démo</a>
     <TVNavigationProvider client:only="preact" />
     <ServerConnectionCheck client:only="preact" />
     <Navbar client:only="preact" />
@@ -685,7 +685,9 @@ const isWebOS = import.meta.env.WEBOS === 'true';
             btn.type = 'button';
             btn.setAttribute('data-demo-exit-bar', '');
             btn.textContent = lang.indexOf('en') === 0 ? 'Exit demo mode' : 'Quitter le mode démo';
-            btn.style.cssText = 'position:fixed;z-index:10001;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));min-height:48px;border:0;border-radius:12px;background:#d97706;color:#fff;font:600 16px/1.2 system-ui,sans-serif;';
+            btn.setAttribute('data-focusable', '');
+            btn.tabIndex = 0;
+            btn.style.cssText = 'position:fixed;z-index:10001;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));min-height:48px;border:0;border-radius:12px;background:#f2545b;color:#fff;font:600 16px/1.2 system-ui,sans-serif;';
             btn.onclick = function() {
               try { localStorage.removeItem('popcorn_demo_mode'); } catch (e) {}
               try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e2) {}

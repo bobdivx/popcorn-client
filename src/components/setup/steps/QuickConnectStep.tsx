@@ -69,7 +69,7 @@ export function QuickConnectStep({ focusedButtonIndex, buttonRefs, onNext, onSta
           response.error === 'CloudTimeout'
             ? response.message || 'Le service cloud met trop de temps à répondre. Réessayez.'
             : response.message?.includes('Failed to fetch')
-              ? 'Impossible de joindre popcorn-web. Vérifiez votre connexion internet.'
+              ? 'Impossible de joindre Popcornn. Vérifiez votre connexion internet.'
               : (response.message || 'Erreur lors de l\'initialisation de la connexion rapide')
         );
         setLoading(false);
@@ -271,7 +271,7 @@ export function QuickConnectStep({ focusedButtonIndex, buttonRefs, onNext, onSta
 
       {tvMode && (
         <p class="qc__hint">
-          Scannez le QR code avec votre téléphone ou entrez le code sur popcorn-web
+          Scannez le QR code avec votre téléphone ou entrez le code sur popcornn.jeser.app
         </p>
       )}
 
