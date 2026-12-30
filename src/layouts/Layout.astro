@@ -111,6 +111,19 @@ const isWebOS = import.meta.env.WEBOS === 'true';
       (function() {
         try {
           var q = new URLSearchParams(location.search);
+          var earlyPath = location.pathname || '';
+          var earlyBare = earlyPath.replace(/\/+$/, '') || '/';
+          if (
+            earlyBare === '/login' || earlyBare.indexOf('/login/') === 0 ||
+            earlyBare === '/setup' || earlyBare.indexOf('/setup/') === 0 ||
+            earlyBare === '/register' || earlyBare.indexOf('/register/') === 0 ||
+            earlyBare === '/webos-launcher'
+          ) {
+            try {
+              var storedBackend = localStorage.getItem('popcorn_backend_url') || '';
+              if (storedBackend.indexOf('demo.popcornn.app') === -1) localStorage.removeItem('popcorn_demo_mode');
+            } catch (eClear) {}
+          }
           if (q.get('exitDemo') === '1') {
             localStorage.removeItem('popcorn_demo_mode');
             try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e) {}

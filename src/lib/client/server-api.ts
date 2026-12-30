@@ -625,26 +625,8 @@ export const serverApi = new Proxy(realServerApi, {
         }
         return val;
       }
-      // Méthodes locales / synchrones du client réel : ne pas les remplacer par une Promise.
-      const real = Reflect.get(target, prop, receiver);
-      if (typeof real !== 'function') return real;
-      if (
-        prop === 'isAuthenticated' ||
-        prop === 'getAccessToken' ||
-        prop === 'getCurrentUserId' ||
-        prop === 'getServerUrl' ||
-        prop === 'logout' ||
-        prop === 'getMe' ||
-        prop === 'addConnectionFailureListener' ||
-        prop === 'addConnectionSuccessListener'
-      ) {
-        return typeof real === 'function' ? real.bind(target) : real;
-      }
-      // Appel réseau non simulé : bloqué, sans réponse tableau générique.
-      if (typeof prop === 'string' && prop !== 'then') {
-        return async () => ({ success: false, error: 'NotAvailable', message: 'Indisponible en mode démo.' });
-      }
     }
+    // Méthode absente du mock : client réel. Le réseau reste bloqué dans backendRequestNetwork.
     return Reflect.get(target, prop, receiver);
   },
 }) as ServerApiClientComplete;

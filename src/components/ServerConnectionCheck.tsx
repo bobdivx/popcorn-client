@@ -10,7 +10,8 @@ import { hasBackendUrl } from '../lib/backend-config.js';
 import { updateChecker } from '../lib/services/update-checker.js';
 import { redirectTo, normalizePath } from '../lib/utils/navigation.js';
 import { ensureRuntimeConfig, setBackendUrl, hasDeploymentBackend, isDemoLibraryBackendUrl } from '../lib/backend-config.js';
-import { getUserConfig } from '../lib/api/popcorn-web.js';
+import { getCloudDevices, getUserConfig } from '../lib/api/popcorn-web.js';
+import { shouldForceLogin, shouldRetryUnreachable } from '../lib/boot/background-boot';
 import { TokenManager } from '../lib/client/storage.js';
 import { FullScreenLoadingOverlay } from './ui/design-system';
 import { useI18n } from '../lib/i18n/useI18n';
@@ -133,6 +134,43 @@ export default function ServerConnectionCheck() {
       if (isIndexBootPath(currentPath)) {
         setIsVisible(false);
         return;
+      }
+
+      // Navigation complète depuis « / » (Tauri / file://) : les contrôles de session
+      // ne peuvent pas rester dans IndexRedirect, qui est démonté.
+      try {
+        if (sessionStorage.getItem('popcorn_boot_checks') === '1') {
+          sessionStorage.removeItem('popcorn_boot_checks');
+          let setup = await serverApi.getSetupStatus();
+          let attempt = 1;
+          while (setup.data?.backendReachable === false && shouldRetryUnreachable(attempt)) {
+            await new Promise((r) => setTimeout(r, 1000));
+            if (cancelled) return;
+            setup = await serverApi.getSetupStatus();
+            attempt += 1;
+          }
+          if (setup.success && setup.data?.backendReachable !== false && setup.data?.hasUsers === false) {
+            try {
+              const devices = await getCloudDevices();
+              const activeDeviceCount =
+                devices?.filter((d) => !d.revokedAt && d.lastSeenAt && d.lastSeenAt > 0).length ?? 0;
+              if (activeDeviceCount === 0) {
+                redirectTo('/setup');
+                return;
+              }
+            } catch {
+              redirectTo('/setup');
+              return;
+            }
+          }
+          const me = await serverApi.getMe();
+          if (shouldForceLogin(me)) {
+            redirectTo('/login');
+            return;
+          }
+        }
+      } catch {
+        // laisser le contrôle de connexion habituel continuer
       }
 
       // Premier lancement / aucune URL configurée: forcer l'assistant de configuration

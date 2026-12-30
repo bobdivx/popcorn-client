@@ -31,6 +31,7 @@ import IntroVideo from './IntroVideo';
 import ServerUnreachableScreen from './ServerUnreachableScreen';
 import { initNativeSsoListener } from '../lib/auth/native-sso';
 import { getCloudDevices, getUserConfig } from '../lib/api/popcorn-web';
+import { shouldForceLogin, shouldRetryUnreachable } from '../lib/boot/background-boot';
 import { isTVPlatform, isWebOSTV } from '../lib/utils/device-detection';
 import {
   STORAGE_INTRO_SESSION,
@@ -228,33 +229,6 @@ export default function IndexRedirect() {
     // Pré-chargement du code de l'accueil pendant ce temps (http/https uniquement).
     if (canRenderHomeInPlace()) {
       void import('./dashboard/Dashboard').catch(() => {});
-      void Promise.all([
-        import('../lib/client/server-api'),
-        import('../lib/utils/library-display-config'),
-      ]).then(([{ serverApi: api }, { getLibraryDisplayConfig }]) => {
-        if (!api.isAuthenticated() && !isDemoMode()) return;
-        const prefs = getLibraryDisplayConfig();
-        const language = (() => {
-          try {
-            const raw = localStorage.getItem('popcorn_client_user_preferences');
-            const lang = raw ? JSON.parse(raw)?.language : '';
-            return typeof lang === 'string' && lang ? lang : 'fr';
-          } catch {
-            return 'fr';
-          }
-        })();
-        const opts = {
-          minSeeds: prefs.showZeroSeedTorrents ? 0 : 1,
-          popularLimit: Math.min(prefs.torrentsInitialLimit || 250, 500),
-          recentLimit: prefs.torrentsRecentLimit,
-          mediaLanguages: prefs.mediaLanguages,
-          minQuality: prefs.minQuality,
-        };
-        // Mêmes endpoints que l'accueil : le cache SWR / les GET en vol réutilisent ces réponses.
-        void api.getDashboardDataPhase1?.(language, opts).catch(() => {});
-        void api.listResumeWatching?.({ limit: 50 }).catch(() => {});
-        void api.getLibrary?.().catch(() => {});
-      }).catch(() => {});
     }
     return checkAndRedirect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -309,14 +283,20 @@ export default function IndexRedirect() {
           if (!mounted) return;
           if (!probe.reachable) {
             const path = (window.location.pathname || '').replace(/\/+$/, '') || '/';
-            // Réglages serveur : laisser l'utilisateur corriger l'URL même si le serveur est down.
             if (path === '/settings/server' || path.startsWith('/settings/server/')) return;
             showUnreachable(storedUrl);
             return;
           }
         }
       }
-      const setupResponse = await serverApi.getSetupStatus();
+      let setupResponse = await serverApi.getSetupStatus();
+      let attempt = 1;
+      while (setupResponse.data?.backendReachable === false && shouldRetryUnreachable(attempt)) {
+        await new Promise((r) => setTimeout(r, 1000));
+        if (!mounted) return;
+        setupResponse = await serverApi.getSetupStatus();
+        attempt += 1;
+      }
       if (!mounted) return;
       if (setupResponse.success && setupResponse.data) {
         if (setupResponse.data.backendReachable === false) {
@@ -327,7 +307,14 @@ export default function IndexRedirect() {
           return;
         }
         if ((setupResponse.data as { hasUsers?: boolean }).hasUsers === false) {
-          goTo('/setup');
+          try {
+            const devices = await getCloudDevices();
+            const activeDeviceCount =
+              devices?.filter((d) => !d.revokedAt && d.lastSeenAt && d.lastSeenAt > 0).length ?? 0;
+            if (activeDeviceCount === 0) goTo('/setup');
+          } catch {
+            goTo('/setup');
+          }
           return;
         }
         if (setupResponse.data.needsSetup) {
@@ -337,10 +324,38 @@ export default function IndexRedirect() {
       }
       const meResponse = await serverApi.getMe();
       if (!mounted) return;
-      if (!meResponse.success) goTo('/login');
+      if (shouldForceLogin(meResponse)) goTo('/login');
     } catch {
       // l'accueil est déjà ouvert
     }
+  };
+
+  const prefetchHomeData = () => {
+    void Promise.all([
+      import('../lib/client/server-api'),
+      import('../lib/utils/library-display-config'),
+    ]).then(([{ serverApi: api }, { getLibraryDisplayConfig }]) => {
+      if (!api.isAuthenticated() && !isDemoMode()) return;
+      const prefs = getLibraryDisplayConfig();
+      let language = 'fr';
+      try {
+        const raw = localStorage.getItem('popcorn_client_user_preferences');
+        const lang = raw ? JSON.parse(raw)?.language : '';
+        if (typeof lang === 'string' && lang) language = lang;
+      } catch {
+        // ignore
+      }
+      const opts = {
+        minSeeds: prefs.showZeroSeedTorrents ? 0 : 1,
+        popularLimit: Math.min(prefs.torrentsInitialLimit || 250, 500),
+        recentLimit: prefs.torrentsRecentLimit,
+        mediaLanguages: prefs.mediaLanguages,
+        minQuality: prefs.minQuality,
+      };
+      void api.getDashboardDataPhase1?.(language, opts).catch(() => {});
+      void api.listResumeWatching?.({ limit: 50 }).catch(() => {});
+      void api.getLibrary?.().catch(() => {});
+    }).catch(() => {});
   };
 
   const checkAndRedirect = () => {
@@ -367,7 +382,12 @@ export default function IndexRedirect() {
         // Logger immédiatement pour diagnostiquer les crashes silencieux
         console.log('[IndexRedirect] Starting checkAndRedirect');
 
-        const pathname = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/$/, '') || '/' : '/';
+        let pathname = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/$/, '') || '/' : '/';
+        // file:// (webOS) : pathname = chemin du fichier, ex. /…/index.html
+        if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+          const fileMatch = pathname.match(/\/([^/]+)\.html?$/i);
+          if (fileMatch) pathname = fileMatch[1].toLowerCase() === 'index' ? '/' : '/' + fileMatch[1].toLowerCase();
+        }
 
         // En déploiement SPA (fallback index.html pour toutes les routes), /player et /player/xxx
         // servent la page d'accueil au lieu de player.astro. Rediriger ici vers /torrents?slug=...
@@ -468,7 +488,14 @@ export default function IndexRedirect() {
 
         // Restaurer l'URL backend depuis la config cloud avant toute vérification,
         // pour que les appareils déjà enregistrés (sauvegarde devices popcorn-web) ne retombent pas sur /setup.
-        await ensureRuntimeConfig();
+        const runtime = await ensureRuntimeConfig();
+        if (runtime?.urlChanged) {
+          try {
+            serverApi.logout();
+          } catch {
+            // ignore
+          }
+        }
         if (!hasDeploymentBackend()) {
           try {
             const cloudConfig = await getUserConfig();
@@ -516,12 +543,22 @@ export default function IndexRedirect() {
           }
         }
 
+        prefetchHomeData();
+
         // Déjà connecté : ouvrir l'accueil tout de suite, puis vérifier en arrière-plan
         // (sonde, setup, session). Un serveur down ne doit pas empêcher /settings/server.
         if (serverApi.isAuthenticated() && (hasBackendUrl() || hasDeploymentBackend() || hasNetworkBackend())) {
+          const inPlace = canRenderHomeInPlace();
+          if (!inPlace) {
+            try {
+              sessionStorage.setItem('popcorn_boot_checks', '1');
+            } catch {
+              // ignore
+            }
+          }
           goTo('/dashboard');
           setLoading(false);
-          void runBackgroundBootChecks(mounted);
+          if (inPlace) void runBackgroundBootChecks(mounted);
           return;
         }
 

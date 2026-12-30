@@ -126,10 +126,6 @@ async function getDefaultBackendUrlAsync(): Promise<string> {
       return 'http://10.0.2.2:3000'; // Ne fonctionnera pas, mais forcera la configuration
     }
   }
-  if (typeof window !== 'undefined' && isPrivateLanHost(window.location.hostname || '')) {
-    const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
-    return `${proto}//${window.location.hostname}:3000`;
-  }
   return 'http://127.0.0.1:3000';
 }
 
@@ -152,10 +148,6 @@ function getDefaultBackendUrl(): string {
         return 'http://10.0.2.2:3000';
       }
     }
-  }
-  if (typeof window !== 'undefined' && isPrivateLanHost(window.location.hostname || '')) {
-    const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
-    return `${proto}//${window.location.hostname}:3000`;
   }
   return 'http://127.0.0.1:3000';
 }
@@ -197,43 +189,25 @@ export function canGuessDefaultBackend(): boolean {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
   const android = /Android/i.test(ua);
   const emulator = /sdk|Emulator|Android SDK/i.test(ua);
-  // Téléphone / TV Android réel : jamais 10.0.2.2 (réservé à l'émulateur).
-  if (android && !emulator) return false;
+  // Téléphone Android réel : pas de 10.0.2.2, sauf page servie sur le LAN (navigateur vers CasaOS).
+  if (android && !emulator && !isPrivateLanHost(host)) return false;
   if (proto === 'file:') return true;
   if (tauri && emulator) return true;
   if (tauri && !android) return true;
   if (isLoopbackHost(host)) return true;
-  // Bureau / TV navigateur sur le LAN : Docker/CasaOS sans URL publique.
+  // Bureau / TV sur le LAN : défaut 127.0.0.1, autorisé, sans devenir « même hôte ».
   if (isPrivateLanHost(host)) return true;
   return false;
 }
 
-/** URL backend réellement utilisable pour un appel réseau, ou chaîne vide. */
+/** Même résolution que getBackendUrl(), sauf en démo UI où aucun serveur n'est contacté. */
 export function getNetworkBackendUrl(): string {
   try {
     if (typeof window !== 'undefined' && isDemoMode()) return '';
   } catch {
     // ignore
   }
-  if (hasBackendUrl()) {
-    const stored = getConfiguredBackendUrl();
-    if (stored && stored.trim()) return stored.trim().replace(/\/$/, '');
-  }
-  const envUrl = (typeof import.meta !== 'undefined' && (import.meta.env?.PUBLIC_BACKEND_URL || import.meta.env?.BACKEND_URL) || '')
-    .toString()
-    .trim()
-    .replace(/\/$/, '');
-  if (envUrl) return envUrl;
-  try {
-    if (typeof window !== 'undefined' && sessionStorage.getItem(RUNTIME_BACKEND_FLAG)) {
-      const stored = getConfiguredBackendUrl();
-      if (stored) return stored.trim().replace(/\/$/, '');
-    }
-  } catch {
-    // ignore
-  }
-  if (!canGuessDefaultBackend()) return '';
-  return getBackendUrl();
+  return (getBackendUrl() || '').trim().replace(/\/$/, '');
 }
 
 export function hasNetworkBackend(): boolean {
@@ -273,6 +247,27 @@ export function isDemoMode(): boolean {
 /**
  * Active le mode démo (stocke le flag en localStorage).
  */
+/**
+ * Flag UI périmé : /login et /setup doivent pouvoir joindre un serveur.
+ * Le compte de revue (URL bibliothèque de démo) n'est pas un flag UI.
+ */
+export function clearStaleDemoUiFlag(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (isDemoAccountMode()) return;
+    const path = window.location.pathname || '';
+    const bare = path.replace(/\/+$/, '') || '/';
+    const exitPage =
+      bare === '/login' || bare.startsWith('/login/') || bare.endsWith('/login.html') ||
+      bare === '/setup' || bare.startsWith('/setup/') || bare.endsWith('/setup.html') ||
+      bare === '/register' || bare.startsWith('/register/') ||
+      bare === '/webos-launcher' || bare.endsWith('/webos-launcher.html');
+    if (exitPage) localStorage.removeItem(DEMO_MODE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function setDemoMode(enabled: boolean): void {
   if (typeof window === 'undefined') return;
   try {
