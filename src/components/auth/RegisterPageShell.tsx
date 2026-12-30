@@ -44,7 +44,7 @@ export default function RegisterPageShell() {
   return (
     <div
       ref={ref}
-      className="relative flex flex-col justify-center items-center min-h-screen bg-black px-4 py-16 overflow-hidden"
+      className="login-screen relative flex flex-col justify-center items-center min-h-screen bg-black px-4 py-16 overflow-hidden"
     >
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(242,84,91,0.2),_transparent_55%)]"

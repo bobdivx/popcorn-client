@@ -1,0 +1,7 @@
+# Contexte minimal pour l'image runtime : uniquement le site déjà construit
+# et les fichiers nginx. Le reste du dépôt n'est pas envoyé au démon.
+*
+!dist
+!dist/**
+!docker/nginx.conf
+!docker/docker-entrypoint.sh

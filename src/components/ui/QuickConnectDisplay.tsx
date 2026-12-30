@@ -105,7 +105,7 @@ export function QuickConnectDisplay({
 
       if (!response.success) {
         const errorMsg = response.message?.includes('Failed to fetch')
-          ? 'Impossible de joindre popcorn-web. Vérifiez votre connexion internet.'
+          ? 'Impossible de joindre Popcornn. Vérifiez votre connexion internet.'
           : (response.message || t('settingsPages.quickConnect.initError'));
         setError(errorMsg);
         onError?.(errorMsg);
@@ -307,7 +307,7 @@ export function QuickConnectDisplay({
               )}
 
               {status === 'pending' && (
-                <div className="flex items-center justify-center gap-2 text-blue-400 text-sm">
+                <div className="login-screen-status flex items-center justify-center gap-2 text-sm">
                   <span className="loading loading-spinner loading-xs"></span>
                   <span>{t('settingsPages.quickConnect.waitingAuth')}</span>
                 </div>

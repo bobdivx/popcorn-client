@@ -11,7 +11,13 @@ export default function DemoExitBar() {
   const [active, setActive] = useState(false);
 
   useEffect(() => {
-    setActive(isDemoMode());
+    const on = isDemoMode();
+    setActive(on);
+    const root = document.documentElement;
+    const mobile = window.matchMedia('(max-width: 1279px)').matches;
+    if (on && mobile) root.setAttribute('data-demo-exit-bar-visible', '1');
+    else root.removeAttribute('data-demo-exit-bar-visible');
+    return () => root.removeAttribute('data-demo-exit-bar-visible');
   }, []);
 
   if (!active) return null;
@@ -19,13 +25,15 @@ export default function DemoExitBar() {
   return (
     <div
       data-demo-exit-bar
-      className="xl:hidden fixed inset-x-0 bottom-0 z-[10001] px-3 pt-2 border-t border-amber-500/40 bg-black/85 backdrop-blur-md"
+      className="xl:hidden fixed inset-x-0 bottom-0 z-[10001] px-3 pt-2 border-t border-[rgba(242,84,91,0.4)] bg-black/85 backdrop-blur-md"
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <button
         type="button"
         onClick={() => exitDemoMode()}
-        className="w-full min-h-12 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-base"
+        className="w-full min-h-12 rounded-xl bg-[#f2545b] hover:bg-[#e03a42] text-white font-semibold text-base"
+        data-focusable
+        tabIndex={0}
       >
         {t('demo.exitDemo')}
       </button>

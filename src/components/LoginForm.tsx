@@ -208,7 +208,7 @@ export default function LoginForm() {
   };
 
   // Définir la largeur et le padding de la carte en fonction du type d'appareil
-  const cardClasses = `w-full ${isTV ? 'max-w-xl md:max-w-2xl p-8 lg:p-12' : 'max-w-md p-4 sm:p-6 md:p-8'} bg-black/80 backdrop-blur-sm border border-white/20 rounded-xl shadow-2xl mx-3 sm:mx-4`;
+  const cardClasses = `login-screen-card w-full ${isTV ? 'max-w-xl md:max-w-2xl p-8 lg:p-12' : 'max-w-md p-4 sm:p-6 md:p-8'} bg-black/80 backdrop-blur-sm border border-white/20 rounded-xl shadow-2xl mx-3 sm:mx-4`;
 
   // Afficher un loader pendant la vérification
   if (guestConnecting) {
@@ -241,7 +241,7 @@ export default function LoginForm() {
 
   return (
     <div className={cardClasses}>
-      <h2 className={`${isTV ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'} font-bold text-white text-center mb-4 sm:mb-6`}>
+      <h2 className={`login-screen-title ${isTV ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'} text-center mb-4 sm:mb-6`}>
         {t('loginForm.title')}
       </h2>
 
@@ -256,10 +256,8 @@ export default function LoginForm() {
         <button
           type="button"
           data-focusable
-          className={`flex-1 py-2.5 sm:py-3 px-3 sm:px-4 text-center font-medium text-sm sm:text-base transition-colors ${
-            activeTab === 'login'
-              ? 'text-primary-500 border-b-2 border-primary-500'
-              : 'text-gray-400 hover:text-white'
+          className={`login-screen-tab flex-1 py-2.5 sm:py-3 px-3 sm:px-4 text-center text-sm sm:text-base transition-colors ${
+            activeTab === 'login' ? 'is-active' : ''
           }`}
           onClick={() => {
             setActiveTab('login');
@@ -271,10 +269,8 @@ export default function LoginForm() {
         <button
           type="button"
           data-focusable
-          className={`flex-1 py-2.5 sm:py-3 px-3 sm:px-4 text-center font-medium text-sm sm:text-base transition-colors ${
-            activeTab === 'quick-connect'
-              ? 'text-primary-500 border-b-2 border-primary-500'
-              : 'text-gray-400 hover:text-white'
+          className={`login-screen-tab flex-1 py-2.5 sm:py-3 px-3 sm:px-4 text-center text-sm sm:text-base transition-colors ${
+            activeTab === 'quick-connect' ? 'is-active' : ''
           }`}
           onClick={() => {
             setActiveTab('quick-connect');
