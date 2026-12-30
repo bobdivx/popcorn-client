@@ -385,27 +385,15 @@ jobs:
           echo "Repository: ${{ steps.check_creds.outputs.username }}/popcorn-frontend"
           echo "Tags: ${{ join(steps.meta.outputs.tags, ', ') }}"
 
-      - name: Build static frontend in a native Node container
-        timeout-minutes: 25
-        run: |
-          set -eu
-          docker run --rm \
-            -e CI=true \
-            -v "${GITHUB_WORKSPACE}:/app" \
-            -w /app \
-            node:22-alpine \
-            sh -c 'apk add --no-cache libc6-compat coreutils && npm ci && node scripts/copy-version.js && timeout 20m npm run build && test -f dist/index.html'
-          test -f dist/index.html
-
       - name: Build and push Docker image (attempt 1)
         id: build_push
         if: github.event_name != 'pull_request'
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 35
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./docker/Dockerfile.runtime
+          file: ./docker/Dockerfile.ci
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -418,11 +406,11 @@ jobs:
       - name: Build and push Docker image (retry)
         id: build_push_retry
         if: github.event_name != 'pull_request' && steps.build_push.outcome == 'failure'
-        timeout-minutes: 20
+        timeout-minutes: 35
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./docker/Dockerfile.runtime
+          file: ./docker/Dockerfile.ci
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -475,11 +463,11 @@ jobs:
 
       - name: Build Docker image (no push)
         if: github.event_name == 'pull_request'
-        timeout-minutes: 20
+        timeout-minutes: 35
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./docker/Dockerfile.runtime
+          file: ./docker/Dockerfile.ci
           push: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
