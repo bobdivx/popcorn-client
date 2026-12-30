@@ -110,7 +110,8 @@ const isWebOS = import.meta.env.WEBOS === 'true';
             localStorage.removeItem('popcorn_demo_mode');
             try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e) {}
             try { localStorage.setItem('popcorn_intro_skipped', '1'); } catch (e2) {}
-            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.origin + '/'));
+            if (window.__popcornExitDemoToLanding) window.__popcornExitDemoToLanding(location.origin + '/');
+            else (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.origin + '/'));
             return;
           }
           var path = location.pathname || '';

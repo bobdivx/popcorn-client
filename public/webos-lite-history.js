@@ -11,6 +11,7 @@
   var ROOT_KEY = 'popcorn_webos_root_index';
   var RETURN_KEY = 'popcorn_webos_returning';
   var RETURN_STEPS = 'popcorn_webos_return_steps';
+  var DEMO_EXIT_KEY = 'popcorn_webos_demo_exit';
   var MARKER = 'popcorn_webos_lite';
   var LAUNCHER_IDX_PARAM = 'popcorn_webos_idx';
   var MAX_RETURN_STEPS = 40;
@@ -76,6 +77,28 @@
   var freshLaunch = stripMarker();
   var replacingOnLoad = readSession(REPLACE_KEY) === '1';
   clearSession(REPLACE_KEY);
+
+  function onLandingScreen() {
+    var path = (location.pathname || '/').replace(/\/+$/, '') || '/';
+    return path === '/setup' || path.indexOf('/setup/') === 0 || path === '/login' || path.indexOf('/login/') === 0;
+  }
+
+  function finishDemoExit() {
+    var target = readSession(DEMO_EXIT_KEY);
+    if (!target) return false;
+    clearSession(DEMO_EXIT_KEY);
+    // La première entrée client est déjà l'écran d'arrivée : Retour doit viser le lanceur,
+    // sans une redirection / → /setup qui rajoute une étape.
+    if (onLandingScreen()) return false;
+    writeSession(REPLACE_KEY, '1');
+    try { location.replace(target); } catch (e) { location.href = target; }
+    return true;
+  }
+
+  if (finishDemoExit()) return;
+  window.addEventListener('pageshow', function (ev) {
+    if (ev.persisted) finishDemoExit();
+  });
 
   function navType() {
     try {
@@ -252,6 +275,28 @@
     if (!isNaN(root) && idx === root) return true;
     if (launch != null && idx === launch + 1) return true;
     return false;
+  };
+
+  /**
+   * Sortie de démo en session LG Lite : revenir à la première entrée client,
+   * puis la remplacer par l'accueil. Sinon Retour rouvre /demo puis le dashboard.
+   */
+  window.__popcornExitDemoToLanding = function (url) {
+    var target = url || (location.origin + '/');
+    var root = parseInt(readSession(ROOT_KEY) || '', 10);
+    var idx = stateIndex();
+    if (readSession(SESSION_KEY) === '1' && !isNaN(root) && idx != null && idx > root) {
+      writeSession(DEMO_EXIT_KEY, target);
+      try {
+        history.go(root - idx);
+        return true;
+      } catch (e) {
+        clearSession(DEMO_EXIT_KEY);
+      }
+    }
+    writeSession(REPLACE_KEY, '1');
+    try { location.replace(target); } catch (e2) { location.href = target; }
+    return true;
   };
 
   window.__popcornReturnToLauncher = function () {

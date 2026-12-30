@@ -35,8 +35,15 @@ describe('Dockerfile frontend', () => {
     expect(commitIdx).toBeGreaterThan(pushIdx);
     expect(workflow).toMatch(/docker\/Dockerfile.runtime/);
     expect(workflow).toMatch(/timeout 20m npm run build/);
-    expect(workflow).toMatch(/Check native build tools on the self-hosted runner/);
+    expect(workflow).toMatch(/node:22-alpine/);
+    expect(workflow).toMatch(/Check Docker on the self-hosted runner/);
+    expect(workflow).not.toMatch(/setup-node/);
+    expect(workflow).not.toMatch(/command -v npm/);
     expect(workflow).toMatch(/git pull --rebase origin/);
+    const fallback = readFileSync(resolve('.github/workflows/docker-publish-frontend-github.yml'), 'utf8');
+    expect(fallback).toMatch(/node:22-alpine/);
+    expect(fallback).toMatch(/timeout 20m npm run build/);
+    expect(fallback).not.toMatch(/setup-node/);
     expect(buildJob).toMatch(/timeout-minutes: 20/);
     expect(buildJob).toMatch(/APP_GIT_SHA=/);
     expect(buildJob).toMatch(/APP_BUILD_REF=/);

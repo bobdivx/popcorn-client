@@ -180,21 +180,16 @@ jobs:
             type=raw,value=dev-v${{ steps.build_meta.outputs.version }},enable=${{ github.ref == 'refs/heads/dev' }}
             type=sha,prefix=sha-
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install frontend dependencies
-        timeout-minutes: 10
-        run: npm ci
-
-      - name: Build static frontend on the native runner
-        timeout-minutes: 20
+      - name: Build static frontend in a native Node container
+        timeout-minutes: 25
         run: |
-          node scripts/copy-version.js || true
-          timeout 20m npm run build
+          set -eu
+          docker run --rm \
+            -e CI=true \
+            -v "${GITHUB_WORKSPACE}:/app" \
+            -w /app \
+            node:22-alpine \
+            sh -c 'apk add --no-cache libc6-compat coreutils && npm ci && node scripts/copy-version.js && timeout 20m npm run build && test -f dist/index.html'
           test -f dist/index.html
 
       - name: Build and push Docker image

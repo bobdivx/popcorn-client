@@ -3,6 +3,7 @@
  */
 
 import { TokenManager } from './client/storage.js';
+import { isDemoMode } from './backend-config.js';
 
 export type UserType = 'cloud' | 'local';
 
@@ -61,6 +62,19 @@ export function isLocalUser(): boolean {
  * Vérifie si l'utilisateur peut accéder à une fonctionnalité
  */
 export function canAccess(feature: Permission): boolean {
+  // Mode démo sans compte : lecture et réglages personnels, jamais l'administration ni les indexeurs.
+  if (typeof window !== 'undefined' && isDemoMode()) {
+    return (
+      feature === 'library.view' ||
+      feature === 'media.view' ||
+      feature === 'media.stream' ||
+      feature === 'torrents.view' ||
+      feature === 'settings.language' ||
+      feature === 'settings.ui_preferences' ||
+      feature === 'settings.profile'
+    );
+  }
+
   const userType = getUserType();
   if (!userType) {
     return false;

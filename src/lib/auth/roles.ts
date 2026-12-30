@@ -35,7 +35,10 @@ export async function checkDevRole(email: string | null | undefined): Promise<bo
 
   try {
     // Récupérer l'URL de l'API popcorn-vercel
-    const apiUrl = import.meta.env.POPCORN_VERCEL_API_URL || 'http://localhost:4321/api/v1';
+    const localDev = typeof window !== 'undefined'
+      && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const apiUrl = import.meta.env.POPCORN_VERCEL_API_URL
+      || (localDev ? 'http://localhost:4321/api/v1' : 'https://popcornn.jeser.app/api/v1');
     const url = `${apiUrl}/users/check-dev?email=${encodeURIComponent(email)}`;
 
     const response = await fetch(url, {

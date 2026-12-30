@@ -168,11 +168,15 @@ test('LG Lite 1920x1080 : flèches, Entrée et Retour jusqu’à la démo puis l
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => localStorage.getItem('popcorn_demo_mode') !== '1', null, { timeout: 20000 });
 
-    for (let i = 0; i < 6; i++) {
-      if (page.url().startsWith('file:')) break;
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(700);
-    }
+    await page.waitForFunction(() => {
+      const path = location.pathname.replace(/\/$/, '') || '/';
+      const landing = path === '/setup' || path.startsWith('/setup') || path === '/login' || path.startsWith('/login');
+      const first = (window as unknown as { __popcornWebosFirstEntry?: () => boolean }).__popcornWebosFirstEntry;
+      return landing && typeof first === 'function' && first();
+    }, null, { timeout: 20000 });
+    expect(page.url()).not.toMatch(/\/dashboard/);
+
+    await page.keyboard.press('Escape');
     await page.waitForSelector('#panel.open', { timeout: 15000 });
     expect(page.url().startsWith('file:')).toBe(true);
   } finally {

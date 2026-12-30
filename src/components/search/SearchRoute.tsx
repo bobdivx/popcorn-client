@@ -9,6 +9,7 @@ import SearchComponent from '../Search';
 import LibrarySearch from './LibrarySearch';
 import { useServerCapabilities } from '../../lib/capabilities';
 import { isIndexersModuleAvailable } from '../../lib/distribution';
+import { isDemoMode } from '../../lib/backend-config';
 import { useI18n } from '../../lib/i18n/useI18n';
 
 function currentScope(): 'library' | 'all' {
@@ -59,7 +60,8 @@ function ScopeTabs({ scope }: { scope: 'library' | 'all' }) {
 
 export default function SearchRoute() {
   const capabilities = useServerCapabilities();
-  const hasIndexers = useMemo(() => isIndexersModuleAvailable(), [capabilities]);
+  const demo = typeof window !== 'undefined' && isDemoMode();
+  const hasIndexers = useMemo(() => !demo && isIndexersModuleAvailable(), [capabilities, demo]);
   const scope = currentScope();
 
   if (!hasIndexers) return <LibrarySearch />;
