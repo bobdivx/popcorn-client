@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import type { SetupStatus } from '../../../lib/client/types';
 import { isIndexersModuleAvailable, isTorrentModuleAvailable } from '../../../lib/distribution';
 import { loadCapabilities, useServerCapabilities } from '../../../lib/capabilities';
+import { isWebOSLiteRuntime } from '../../../lib/webos/relaunch-launcher';
 
 export type WizardStepId =
   | 'serverUrl'
@@ -39,6 +40,8 @@ export const STORE_EXCLUDED_STEPS: readonly WizardStepId[] = ['indexers', 'downl
 
 export function isWizardStepAvailable(id: WizardStepId): boolean {
   if (!STORE_EXCLUDED_STEPS.includes(id)) return true;
+  // Session LG Lite (testeurs store) : même exclusion que la version store, sans nouveau mode.
+  if (isWebOSLiteRuntime()) return false;
   // Étape Indexers : proposée dès que le serveur a le module indexers (ex. après installation
   // d'un module de définitions d'indexers), même sans moteur torrent. Jamais en version store.
   if (id === 'indexers') return isIndexersModuleAvailable() || isTorrentModuleAvailable();

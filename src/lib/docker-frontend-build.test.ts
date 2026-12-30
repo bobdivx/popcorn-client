@@ -35,6 +35,10 @@ describe('Dockerfile frontend', () => {
     expect(commitIdx).toBeGreaterThan(pushIdx);
     expect(workflow).toMatch(/docker\/Dockerfile.runtime/);
     expect(workflow).toMatch(/timeout 20m npm run build/);
+    expect(workflow).toMatch(/Check native build tools on the self-hosted runner/);
+    expect(workflow).toMatch(/git pull --rebase origin/);
     expect(buildJob).toMatch(/timeout-minutes: 20/);
+    expect(buildJob).toMatch(/APP_GIT_SHA=/);
+    expect(buildJob).toMatch(/APP_BUILD_REF=/);
   });
 });

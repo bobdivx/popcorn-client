@@ -121,20 +121,21 @@ const isWebOS = import.meta.env.WEBOS === 'true';
     </script>
     <style is:inline>
       #popcorn-demo-exit-static { display: none; }
-      html[data-show-demo-exit]:not(:has([data-demo-exit-bar])) #popcorn-demo-exit-static {
-        display: flex;
+      /* Pas de :has() : Chromium webOS ancien. Le script masque ce lien dès qu'une sortie discrète existe. */
+      html[data-show-demo-exit][data-demo-exit-fallback] #popcorn-demo-exit-static {
+        display: inline-flex;
         position: fixed;
         z-index: 10002;
-        left: 12px;
-        right: 12px;
-        bottom: max(12px, env(safe-area-inset-bottom));
-        min-height: 48px;
+        top: calc(0.65rem + var(--safe-area-inset-top, 0px));
+        right: 0.75rem;
+        min-height: 40px;
+        padding: 0 0.9rem;
         align-items: center;
         justify-content: center;
-        border-radius: 12px;
+        border-radius: 8px;
         background: #f2545b;
         color: #fff;
-        font: 600 16px/1.2 system-ui, sans-serif;
+        font: 500 13px/1.2 system-ui, sans-serif;
         text-decoration: none;
       }
     </style>
@@ -570,7 +571,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
           padding-top: calc(5rem + var(--safe-area-inset-top)) !important;
         }
       }
-      body:has([data-demo-exit-bar]) .app-main {
+      html[data-demo-exit-bar-visible] .app-main {
         padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
       }
     </style>
@@ -673,30 +674,18 @@ const isWebOS = import.meta.env.WEBOS === 'true';
            visible à chaque chargement / navigation jusqu'à ready. */
         window.addEventListener('popcorn-app-ready', hide);
         /* Si l'app ne monte pas, le bouton de sortie reste cliquable au-dessus du voile. */
-        setTimeout(function() {
+        function syncDemoExitChrome() {
           try {
-            if (document.querySelector('[data-demo-exit-bar]')) return;
             var path = location.pathname || '';
             var demo = path === '/demo' || path.indexOf('/demo/') === 0 || localStorage.getItem('popcorn_demo_mode') === '1';
-            if (!demo || document.getElementById('popcorn-demo-exit-fallback')) return;
-            var lang = (document.documentElement.lang || 'fr').toLowerCase();
-            var btn = document.createElement('button');
-            btn.id = 'popcorn-demo-exit-fallback';
-            btn.type = 'button';
-            btn.setAttribute('data-demo-exit-bar', '');
-            btn.textContent = lang.indexOf('en') === 0 ? 'Exit demo mode' : 'Quitter le mode démo';
-            btn.setAttribute('data-focusable', '');
-            btn.tabIndex = 0;
-            btn.style.cssText = 'position:fixed;z-index:10001;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));min-height:48px;border:0;border-radius:12px;background:#f2545b;color:#fff;font:600 16px/1.2 system-ui,sans-serif;';
-            btn.onclick = function() {
-              try { localStorage.removeItem('popcorn_demo_mode'); } catch (e) {}
-              try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e2) {}
-              try { localStorage.setItem('popcorn_intro_skipped', '1'); } catch (e3) {}
-              (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.origin + '/'));
-            };
-            document.body.appendChild(btn);
+            var discreet = document.querySelector('[data-demo-exit], [data-demo-exit-bar]');
+            if (demo && !discreet) document.documentElement.setAttribute('data-demo-exit-fallback', '1');
+            else document.documentElement.removeAttribute('data-demo-exit-fallback');
           } catch (e) {}
-        }, 1500);
+        }
+        window.addEventListener('popcorn-app-ready', syncDemoExitChrome);
+        setTimeout(syncDemoExitChrome, 1500);
+        setTimeout(syncDemoExitChrome, 4000);
         var isDev = document.documentElement.getAttribute('data-dev') === 'true';
         var hintDelay = isDev ? 15000 : 8000;
         var slowMsgDelay = isDev ? 20000 : 5000;

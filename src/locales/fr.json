@@ -55,7 +55,7 @@
     "badge": "Démo",
     "modeActiveDescription": "Les données et actions sont simulées. Pour utiliser votre compte et votre backend, quittez le mode démo.",
     "tryDemo": "Essayer le mode démo",
-    "tryDemoHint": "Sans compte. Contenus libres de droits, sans torrents."
+    "tryDemoHint": "Sans compte. Contenus libres de droits."
   },
   "ads": {
     "adLabel": "Publicité",

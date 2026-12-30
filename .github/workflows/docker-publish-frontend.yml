@@ -117,7 +117,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
+
+      - name: Check native build tools on the self-hosted runner
+        run: |
+          set -euo pipefail
+          command -v node
+          command -v npm
+          command -v jq
+          command -v timeout
+          command -v docker
+          docker buildx version
+          node -v
+          npm -v
 
       - name: Increment version in VERSION.json
         id: increment_version
@@ -439,11 +451,36 @@ jobs:
       - name: Commit version update
         if: github.event_name != 'pull_request' && steps.increment_version.outputs.version != ''
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          BUILT_VERSION="${{ steps.increment_version.outputs.version }}"
+          BUILT_BUILD="${{ steps.increment_version.outputs.build }}"
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          BUILT_AT="$(jq -r '.client.builtAt // empty' VERSION.json)"
+          CHANNEL="$(jq -r '.client.channel // "dev"' VERSION.json)"
           git add VERSION.json
-          git commit -m "chore: bump client version to ${{ steps.increment_version.outputs.version }} (Docker)" || echo "Aucun changement à commiter"
-          git push || echo "Push échoué (peut-être déjà à jour)"
+          git commit -m "chore: bump client version to ${BUILT_VERSION} (Docker)" || echo "Aucun changement à commiter"
+          BRANCH="${GITHUB_REF_NAME}"
+          for i in 1 2 3 4; do
+            if git push origin "HEAD:${BRANCH}"; then
+              exit 0
+            fi
+            echo "Push refusé : origin/${BRANCH} a avancé pendant le build (tentative ${i})."
+            git fetch origin "${BRANCH}"
+            if git pull --rebase origin "${BRANCH}"; then
+              continue
+            fi
+            echo "Conflit VERSION.json : on conserve la version publiée ${BUILT_VERSION}."
+            git checkout --theirs VERSION.json || true
+            jq --arg v "$BUILT_VERSION" --argjson b "${BUILT_BUILD:-0}" --arg sha "$SHORT_SHA" --arg at "$BUILT_AT" --arg ch "$CHANNEL" \
+              '.client.version=$v | .client.build=$b | .client.gitSha=$sha | .client.builtAt=$at | .client.channel=$ch' \
+              VERSION.json > VERSION.json.tmp && mv VERSION.json.tmp VERSION.json
+            git add VERSION.json
+            GIT_EDITOR=true git rebase --continue
+          done
+          echo "Impossible de pousser VERSION.json après rebase."
+          exit 1
 
       - name: Build Docker image (no push)
         if: github.event_name == 'pull_request'

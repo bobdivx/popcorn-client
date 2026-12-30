@@ -1680,7 +1680,7 @@ html[data-editorial] .hosted-demo-entry__hint {
   letter-spacing: 0.04em;
 }
 html[data-editorial] .hosted-demo-entry--setup {
-  margin-top: 1.25rem;
+  margin: 0.4rem 0 1rem;
 }
 html[data-editorial][data-theme="light"] .hosted-demo-entry__btn {
   color: #18181b;

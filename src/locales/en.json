@@ -55,7 +55,7 @@
     "badge": "Demo",
     "modeActiveDescription": "Data and actions are simulated. To use your account and backend, exit demo mode.",
     "tryDemo": "Try demo mode",
-    "tryDemoHint": "No account needed. Public-domain titles, no torrents."
+    "tryDemoHint": "No account needed. Public-domain titles."
   },
   "ads": {
     "adLabel": "Advertisement",

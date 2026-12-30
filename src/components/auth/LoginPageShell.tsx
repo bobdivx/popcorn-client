@@ -69,12 +69,12 @@ export default function LoginPageShell({ serverLinkLabel }: { serverLinkLabel: s
         />
       </div>
 
-      <div data-login-item className="relative z-10 w-full flex justify-center">
-        <LoginForm />
+      <div data-login-item className="mb-5 w-full max-w-md relative z-10">
+        <HostedDemoEntry />
       </div>
 
-      <div data-login-item className="mt-6 w-full max-w-md relative z-10">
-        <HostedDemoEntry />
+      <div data-login-item className="relative z-10 w-full flex justify-center">
+        <LoginForm />
       </div>
 
       <div data-login-item className="mt-6 text-center relative z-10">

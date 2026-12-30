@@ -385,6 +385,7 @@ export function AuthStep({ focusedButtonIndex, buttonRefs, onNext, onStatusChang
   const renderTVLayout = () => (
     <div class="auth-step-tv">
       <StepHeader kicker="Compte Popcornn" title={t('wizard.auth.title')} lead={t('wizard.auth.description')} />
+      <HostedDemoEntry className="hosted-demo-entry--setup" />
 
       {!showEmailFormExpanded ? (
         <>
@@ -975,7 +976,7 @@ export function AuthStep({ focusedButtonIndex, buttonRefs, onNext, onStatusChang
           )}
         </>
       )}
-      {view !== '2fa' && <HostedDemoEntry className="hosted-demo-entry--setup" />}
+      {view !== '2fa' && !useUnifiedAuthLayout && <HostedDemoEntry className="hosted-demo-entry--setup" />}
     </div>
   );
 }

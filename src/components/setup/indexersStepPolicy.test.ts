@@ -61,4 +61,18 @@ describe('étape Indexers facultative', () => {
     expect(isWizardStepAvailable('indexers')).toBe(true);
     expect(isWizardStepAvailable('sync')).toBe(false);
   });
+
+  it('session LG Lite : mêmes exclusions torrent/indexers que la version store', () => {
+    features = { torrent: true, indexers: true };
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36',
+    });
+    sessionStorage.setItem('popcorn_webos_from_launcher', '1');
+    expect(isWizardStepAvailable('indexers')).toBe(false);
+    expect(isWizardStepAvailable('downloadLocation')).toBe(false);
+    expect(isWizardStepAvailable('sync')).toBe(false);
+    expect(isWizardStepAvailable('auth')).toBe(true);
+    sessionStorage.removeItem('popcorn_webos_from_launcher');
+  });
 });
