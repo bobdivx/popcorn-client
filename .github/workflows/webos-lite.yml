@@ -1,8 +1,9 @@
-# Build de l'app webOS LITE (com.popcorn.client.webos) : simple lanceur qui ouvre
-# https://client.popcornn.app/ (équivalent de popcorn-tauri/webos/scripts/build.ps1 -Simple).
+# Build de l'app webOS LITE (com.popcorn.client.webos) : lanceur local
+# (webos-lite/webos-launcher.html) qui ouvre https://client-popcornn.jeser.app
+# par défaut, ou l'adresse client enregistrée sur la TV.
 # Produit com.popcorn.client.webos_<version>_all.ipk sur une pre-release "webos-lite-v<version>"
 # (jamais "latest" → n'interfère pas avec l'APK / le desktop ni avec webos-native-v*).
-# Lien stable toujours à jour : https://popcornn.app/download/webos
+# Lien stable toujours à jour : https://popcornn.jeser.app/download/webos
 name: WebOS Lite Build (IPK)
 
 on:
@@ -19,6 +20,7 @@ on:
     branches: [dev]
     paths:
       - '.github/workflows/webos-lite.yml'
+      - 'webos-lite/**'
 
 concurrency:
   group: webos-lite
@@ -35,7 +37,7 @@ jobs:
       contents: write
     env:
       APP_ID: com.popcorn.client.webos
-      CLIENT_URL: https://client.popcornn.app/
+      CLIENT_URL: https://client-popcornn.jeser.app/
     steps:
       - uses: actions/checkout@v4
 
@@ -65,21 +67,12 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf pkg out && mkdir -p pkg out
-          cat > pkg/webos-launcher.html <<HTML
-          <!DOCTYPE html>
-          <html lang="fr">
-          <head>
-            <meta charset="UTF-8" />
-            <title>Popcornn</title>
-            <script>
-              window.location.replace("${CLIENT_URL}");
-            </script>
-          </head>
-          <body style="background:#121212"></body>
-          </html>
-          HTML
+          test -f webos-lite/webos-launcher.html
+          cp webos-lite/webos-launcher.html pkg/webos-launcher.html
+          test -f webos-lite/launcher-default.js
+          cp webos-lite/launcher-default.js pkg/launcher-default.js
           jq --arg v "${{ steps.v.outputs.version }}" --arg id "$APP_ID" \
-            '.id = $id | .version = $v | .main = "webos-launcher.html" | .title = "Popcornn"' \
+            '.id = $id | .version = $v | .main = "webos-launcher.html" | .title = "Popcornn" | .handlesRelaunch = false' \
             webos/appinfo.json > pkg/appinfo.json
           cp webos/icon.png webos/icon-large.png pkg/
           cat pkg/appinfo.json
@@ -101,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="webos-lite-v${{ steps.v.outputs.version }}"
-          NOTES="Popcornn Lite webOS — app ${APP_ID} : lanceur qui ouvre ${CLIENT_URL} (toujours à jour côté interface). Commit ${GITHUB_SHA}. Installation : ares-install -d <tv> $(basename "$IPK") — ou Paramètres → Déploiement webOS sur votre serveur Popcornn. Lien toujours à jour : https://popcornn.app/download/webos"
+          NOTES="Popcornn Lite webOS — app ${APP_ID} : lanceur configurable (défaut ${CLIENT_URL}). Commit ${GITHUB_SHA}. Installation : ares-install -d <tv> $(basename "$IPK") — ou Paramètres → Déploiement webOS sur votre serveur Popcornn. Lien toujours à jour : https://popcornn.jeser.app/download/webos"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPK" --clobber
           else

@@ -13,7 +13,7 @@ import GuestMagicLink from './auth/GuestMagicLink';
 
 /**
  * Lien de connexion d'un profil invité (assistant d'accueil, email « lien de connexion ») :
- * https://client.popcornn.app/login#qc=<secret à usage unique>. Le secret est lu puis retiré
+ * https://client-popcornn.jeser.app/login#qc=<secret à usage unique>. Le secret est lu puis retiré
  * de l'URL immédiatement.
  */
 function takeGuestHandoffSecret(): string | null {

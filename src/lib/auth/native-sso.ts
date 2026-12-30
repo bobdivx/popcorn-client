@@ -4,7 +4,7 @@
  * Les WebView embarquées (Android WebView, webkitgtk) ne savent pas faire de passkeys (WebAuthn) :
  * Pocket ID affiche « Une erreur inconnue est survenue ». On ouvre donc le flux OIDC dans le
  * navigateur système, et popcorn-web renvoie vers l’app via :
- *   - App Link Android https://popcornn.app/app/auth/callback?sso_ticket=… (si vérifié), sinon
+ *   - App Link Android https://popcornn.jeser.app/app/auth/callback?sso_ticket=… (si vérifié), sinon
  *   - la page relais popcorn-web qui ouvre popcornn://auth/callback?sso_ticket=… (deep link).
  * L’app recharge alors la page d’origine avec ?sso_ticket=… : LoginForm / AuthStep appellent
  * completeCloudSso(ticket) comme pour le flux web (ticket à usage unique côté popcorn-web).
@@ -198,15 +198,15 @@ function parseSsoReturnUrl(raw: string): { ticket?: string; error?: string } | n
   } catch {
     return null;
   }
-  let webHost = 'popcornn.app';
+  let webHost = 'popcornn.jeser.app';
   try {
     webHost = new URL(getPopcornWebBaseUrl()).hostname;
   } catch {
-    // défaut popcornn.app
+    // défaut popcornn.jeser.app
   }
   const isAppLink =
     url.protocol === 'https:' &&
-    (url.hostname === webHost || url.hostname === 'popcornn.app') &&
+    (url.hostname === webHost || url.hostname === 'popcornn.jeser.app' || url.hostname === 'popcornn.app') &&
     url.pathname.startsWith(APP_SSO_RETURN_PATH.replace(/\/callback$/, ''));
   if (!isCustomScheme && !isAppLink) return null;
   const ticket = url.searchParams.get('sso_ticket') || undefined;

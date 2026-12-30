@@ -5,13 +5,14 @@
  */
 import { isTauri } from '../utils/tauri.js';
 import { TokenManager } from '../client/storage.js';
+import { POPCORNN_WEB_ORIGIN, normalizeOfficialUrl, resolvePopcornWebOrigin } from '../domains';
+import { sanitizeAuthReturnTo } from '../auth/return-allowlist';
 
-// URL canonique du site popcorn-web (auth, abonnements, API cloud). Par défaut : popcornn.app.
+// URL canonique du site popcorn-web (auth, abonnements, API cloud). Par défaut : popcornn.jeser.app.
 // Override via PUBLIC_POPCORN_WEB_URL ou POPCORN_WEB_URL au build si déploiement custom.
-const POPCORN_WEB_BASE =
-  import.meta.env.PUBLIC_POPCORN_WEB_URL ||
-  import.meta.env.POPCORN_WEB_URL ||
-  'https://popcornn.app';
+const POPCORN_WEB_BASE = resolvePopcornWebOrigin(
+  import.meta.env.PUBLIC_POPCORN_WEB_URL || import.meta.env.POPCORN_WEB_URL || POPCORNN_WEB_ORIGIN,
+);
 
 /**
  * Obtient l'URL de base du site popcorn-web (sans /api/v1).
@@ -22,7 +23,7 @@ export function getPopcornWebBaseUrl(): string {
 
 /**
  * Obtient l'URL de base de l'API popcorn-web.
- * En dev navigateur, utilise le proxy Vite (/api/v1 → popcornn.app) pour éviter CORS sur localhost.
+ * En dev navigateur, utilise le proxy Vite (/api/v1 → popcornn.jeser.app) pour éviter CORS sur localhost.
  */
 export function getPopcornWebApiUrl(): string {
   if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -471,7 +472,9 @@ export async function getOidcStatus(email: string): Promise<{ ssoRequired: boole
 }
 
 export function getOidcStartUrl(returnTo: string): string {
-  const params = new URLSearchParams({ returnTo });
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : null;
+  const safeReturnTo = sanitizeAuthReturnTo(returnTo, currentOrigin);
+  const params = new URLSearchParams({ returnTo: safeReturnTo });
   return `${getPopcornWebApiUrl()}/auth/oidc/start?${params.toString()}`;
 }
 
@@ -533,7 +536,12 @@ export async function startOidcLink(returnTo: string): Promise<string> {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ returnTo }),
+      body: JSON.stringify({
+        returnTo: sanitizeAuthReturnTo(
+          returnTo,
+          typeof window !== 'undefined' ? window.location.origin : null,
+        ),
+      }),
     },
     10000
   );
@@ -1083,7 +1091,7 @@ export async function deleteIndexerDefinition(id: string): Promise<{ success: bo
 
 /**
  * Envoie les captures d'écran (générées par le backend) vers popcorn-web pour hébergement public.
- * Les URLs dans la description C411 pourront ainsi pointer vers https://popcornn.app/... et s'afficher sur le tracker.
+ * Les URLs dans la description C411 pourront ainsi pointer vers https://popcornn.jeser.app/... et s'afficher sur le tracker.
  * @param mediaId — identifiant du média local (UUID)
  * @param backendBaseUrl — URL de base du backend (ex. http://localhost:3000) pour récupérer les images
  * @param count — nombre de captures (0, 1, 2 ou 3)
@@ -1514,7 +1522,14 @@ export async function getUserConfig(accessToken?: string): Promise<UserConfig | 
           )
         : null;
       return {
-        backendUrl: typeof c.backendUrl === 'string' && c.backendUrl.trim() !== '' ? c.backendUrl : null,
+        backendUrl:
+          typeof c.backendUrl === 'string' && c.backendUrl.trim() !== ''
+            ? normalizeOfficialUrl(c.backendUrl)
+            : null,
+        clientUrl:
+          typeof c.clientUrl === 'string' && c.clientUrl.trim() !== ''
+            ? normalizeOfficialUrl(c.clientUrl)
+            : null,
         indexers,
         tmdbApiKey: typeof c.tmdbApiKey === 'string' && c.tmdbApiKey.trim() !== '' ? c.tmdbApiKey : null,
         downloadLocation: typeof c.downloadLocation === 'string' && c.downloadLocation.trim() !== '' ? c.downloadLocation : null,

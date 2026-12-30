@@ -56,6 +56,16 @@
           "scheme": [
             "https"
           ],
+          "host": "popcornn.jeser.app",
+          "pathPrefix": [
+            "/app/auth"
+          ],
+          "appLink": true
+        },
+        {
+          "scheme": [
+            "https"
+          ],
           "host": "popcornn.app",
           "pathPrefix": [
             "/app/auth"

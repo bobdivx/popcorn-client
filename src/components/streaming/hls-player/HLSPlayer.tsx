@@ -609,7 +609,7 @@ export default function HLSPlayer({
     onPlayNextEpisode?.();
   };
 
-  // Plein écran TV : la WebView webOS (URL client.popcornn.app) n’est pas Tauri,
+  // Plein écran TV : la WebView webOS (URL client-popcornn.jeser.app) n’est pas Tauri,
   // et l’événement `play` arrive souvent avant hls.js. Ne pas exiger les deux.
   useEffect(() => {
     const video = videoRef.current;

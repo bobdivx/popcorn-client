@@ -53,8 +53,11 @@ const WEBTORRENT_POSTERS = {
 function getDemoWebBaseUrl(): string {
   const env = (import.meta.env.PUBLIC_WEB_APP_URL || '').trim().replace(/\/$/, '');
   if (env) return env;
-  if (typeof window !== 'undefined' && window.location?.hostname?.includes('popcornn.app')) {
-    return `${window.location.protocol}//www.popcornn.app`;
+  if (typeof window !== 'undefined') {
+    const host = (window.location?.hostname || '').toLowerCase();
+    if (host === 'popcornn.jeser.app' || host === 'popcornn.app' || host === 'www.popcornn.app') {
+      return 'https://popcornn.jeser.app';
+    }
   }
   return 'http://localhost:4321';
 }

@@ -1,6 +1,6 @@
 # Popcornn Native (webOS) — beta
 
-App webOS **séparée** de l'app « lite » `com.popcorn.client.webos` (qui ne fait que charger https://client.popcornn.app).
+App webOS **séparée** de l'app « lite » `com.popcorn.client.webos` (lanceur qui ouvre https://client-popcornn.jeser.app par défaut, ou une adresse client enregistrée).
 
 - App id : `com.popcorn.client.webos.native` — titre « Popcornn Native »
 - Service JS embarqué : `com.popcorn.client.webos.native.service`

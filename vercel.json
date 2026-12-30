@@ -1,3 +1,17 @@
 {
-  "ignoreCommand": "[ \"$VERCEL_ENV\" = production ] || { [ -n \"$VERCEL_GIT_PULL_REQUEST_ID\" ] && ! echo \"$VERCEL_GIT_COMMIT_REF\" | grep -qE '^(cursor/|sentinel-|palette-|bolt-|dependabot/|renovate/)'; } && exit 1 || exit 0"
+  "ignoreCommand": "[ \"$VERCEL_ENV\" = production ] || { [ -n \"$VERCEL_GIT_PULL_REQUEST_ID\" ] && ! echo \"$VERCEL_GIT_COMMIT_REF\" | grep -qE '^(cursor/|sentinel-|palette-|bolt-|dependabot/|renovate/)'; } && exit 1 || exit 0",
+  "headers": [
+    {
+      "source": "/webos-lite-history.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/webos-lite-history.(.*).js",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ]
 }

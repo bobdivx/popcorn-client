@@ -12,6 +12,11 @@
  *    - Autres: http://127.0.0.1:3000
  */
 
+import { DEMO_LIBRARY_BACKEND_URL, normalizeOfficialUrl } from './domains';
+import { replaceWebosAware } from './webos/mark-history-replace';
+
+export { DEMO_LIBRARY_BACKEND_URL };
+
 const STORAGE_KEY = 'popcorn_backend_url';
 /** URL du "mon serveur" (pour la page Bibliothèque : toujours afficher ma bibliothèque + celle des amis) */
 const MY_BACKEND_STORAGE_KEY = 'popcorn_my_backend_url';
@@ -22,8 +27,6 @@ const DEMO_MODE_STORAGE_KEY = 'popcorn_demo_mode';
  * (ex. compte de revue Google Play). Aucun serveur n'est contacté : l'app affiche la bibliothèque de
  * démonstration intégrée (contenus libres de droits, voir src/lib/demo-library.ts).
  */
-export const DEMO_LIBRARY_BACKEND_URL = 'https://demo.popcornn.app';
-
 /** true si l'URL (ou une URL d'API construite dessus) désigne la bibliothèque de démonstration. */
 export function isDemoLibraryBackendUrl(url: string | null | undefined): boolean {
   if (!url) return false;
@@ -199,7 +202,7 @@ export function exitDemoMode(): void {
     void import('./client/server-api.js')
       .then((m) => m.serverApi.logout())
       .catch(() => undefined)
-      .finally(() => window.location.replace('/'));
+      .finally(() => replaceWebosAware('/'));
     return;
   }
   setDemoMode(false);
@@ -213,7 +216,7 @@ export function exitDemoMode(): void {
   url.pathname = '/';
   url.search = '';
   url.hash = '';
-  window.location.replace(url.toString());
+  replaceWebosAware(url.toString());
 }
 
 /**
@@ -243,7 +246,7 @@ export function getBackendUrl(): string {
       if (envHost !== window.location.hostname) {
         // Build partagé (ex. URL d'un ami figée au build) : ne jamais utiliser cette URL sur ce déploiement
         const stored = localStorage.getItem(STORAGE_KEY)?.trim().replace(/\/$/, '');
-        if (stored) return stored;
+        if (stored) return normalizeOfficialUrl(stored) || stored;
         return getDefaultBackendUrl();
       }
       return envUrl;
@@ -260,8 +263,16 @@ export function getBackendUrl(): string {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const trimmed = stored.trim().replace(/\/$/, '');
-      if (trimmed && trimmed.startsWith('http')) return trimmed;
-      return trimmed || stored;
+      const migrated = trimmed && trimmed.startsWith('http') ? normalizeOfficialUrl(trimmed) : trimmed;
+      if (migrated && migrated !== trimmed) {
+        try {
+          localStorage.setItem(STORAGE_KEY, migrated);
+        } catch {
+          // ignore
+        }
+      }
+      if (migrated && migrated.startsWith('http')) return migrated;
+      return migrated || stored;
     }
   } catch (error) {
     console.warn('[backend-config] Erreur lors de la lecture de localStorage:', error);
@@ -299,7 +310,7 @@ export async function getBackendUrlAsync(): Promise<string> {
       const envHost = new URL(envUrlAsync).hostname;
       if (envHost !== window.location.hostname) {
         const stored = localStorage.getItem(STORAGE_KEY)?.trim().replace(/\/$/, '');
-        if (stored) return stored;
+        if (stored) return normalizeOfficialUrl(stored) || stored;
         return await getDefaultBackendUrlAsync();
       }
       return envUrlAsync;
@@ -316,8 +327,16 @@ export async function getBackendUrlAsync(): Promise<string> {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const trimmed = stored.trim().replace(/\/$/, '');
-      if (trimmed && trimmed.startsWith('http')) return trimmed;
-      return trimmed || stored;
+      const migrated = trimmed && trimmed.startsWith('http') ? normalizeOfficialUrl(trimmed) : trimmed;
+      if (migrated && migrated !== trimmed) {
+        try {
+          localStorage.setItem(STORAGE_KEY, migrated);
+        } catch {
+          // ignore
+        }
+      }
+      if (migrated && migrated.startsWith('http')) return migrated;
+      return migrated || stored;
     }
   } catch (error) {
     console.warn('[backend-config] Erreur lors de la lecture de localStorage:', error);
@@ -389,7 +408,7 @@ export function setBackendUrl(url: string, options?: SetBackendUrlOptions): void
 
   try {
     // Normaliser l'URL (ajouter http:// si manquant)
-    const normalizedUrl = normalizeBackendUrl(url);
+    const normalizedUrl = normalizeOfficialUrl(normalizeBackendUrl(url)) || normalizeBackendUrl(url);
     
     // Valider l'URL avant de la stocker
     try {
@@ -422,7 +441,17 @@ export function getMyBackendUrl(): string | null {
   if (typeof window === 'undefined') return null;
   try {
     const stored = localStorage.getItem(MY_BACKEND_STORAGE_KEY);
-    return stored && stored.trim() !== '' ? stored.trim().replace(/\/$/, '') : null;
+    if (!(stored && stored.trim() !== '')) return null;
+    const trimmed = stored.trim().replace(/\/$/, '');
+    const migrated = normalizeOfficialUrl(trimmed) || trimmed;
+    if (migrated !== trimmed) {
+      try {
+        localStorage.setItem(MY_BACKEND_STORAGE_KEY, migrated);
+      } catch {
+        // ignore
+      }
+    }
+    return migrated;
   } catch {
     return null;
   }
@@ -435,7 +464,7 @@ export function getMyBackendUrl(): string | null {
 export function setMyBackendUrl(url: string): void {
   if (typeof window === 'undefined') return;
   try {
-    const normalized = url.trim().replace(/\/$/, '');
+    const normalized = normalizeOfficialUrl(url.trim().replace(/\/$/, '')) || url.trim().replace(/\/$/, '');
     if (normalized) {
       localStorage.setItem(MY_BACKEND_STORAGE_KEY, normalized);
     }
@@ -542,7 +571,18 @@ export function getConfiguredBackendUrl(): string | null {
   }
 
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return stored;
+    const migrated = normalizeOfficialUrl(stored);
+    if (migrated && migrated !== stored.trim().replace(/\/+$/, '')) {
+      try {
+        localStorage.setItem(STORAGE_KEY, migrated);
+      } catch {
+        // ignore
+      }
+      return migrated;
+    }
+    return stored;
   } catch (error) {
     console.warn('[backend-config] getConfiguredBackendUrl: localStorage access failed:', error);
     return null;
@@ -685,7 +725,7 @@ export function getStoredBackendUrlToVerify(): string | null {
   } catch {
     return null;
   }
-  const url = (stored || '').trim().replace(/\/+$/, '');
+  const url = normalizeOfficialUrl((stored || '').trim().replace(/\/+$/, '')) || (stored || '').trim().replace(/\/+$/, '');
   if (!url || !/^https?:\/\//i.test(url)) return null;
   if (isDemoLibraryBackendUrl(url)) return null;
   if (hasDeploymentBackend()) return null;

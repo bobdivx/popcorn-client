@@ -1,6 +1,23 @@
 ---
 // Redirection /movies → /films pour compatibilité
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
 ---
-<script>
-  window.location.href = '/films';
-</script>
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
+    <title>Popcornn</title>
+  </head>
+  <body>
+    <script is:inline>
+      try {
+        if (sessionStorage.getItem('popcorn_webos_returning') !== '1') {
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/films'));
+        }
+      } catch (e) {
+        (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/films'));
+      }
+    </script>
+  </body>
+</html>

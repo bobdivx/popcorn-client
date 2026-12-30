@@ -50,6 +50,9 @@ src-tauri/gen/
 
 # WebOS : tout est dans popcorn-tauri/webos/
 
+# Copie versionnée du script LG, régénérée au build
+public/webos-lite-history.*.js
+
 # Playwright
 /test-results/
 /playwright-report/

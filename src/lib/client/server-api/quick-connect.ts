@@ -14,6 +14,7 @@ import {
 import { setGuestWebToken } from '../guest-web-session.js';
 import { TokenManager } from '../storage.js';
 import { setBackendUrl, hasBackendUrl, isUsableCloudBackendUrl } from '../../backend-config.js';
+import { normalizeOfficialUrl } from '../../domains';
 
 /**
  * Interface pour accéder aux méthodes nécessaires pour quick-connect
@@ -234,7 +235,8 @@ export const quickConnectMethods = {
       // URL du client local (pour webOS / lanceur) : permet d'ouvrir le client local après QR
       if (result.data.clientUrl && typeof localStorage !== 'undefined') {
         try {
-          localStorage.setItem('webos_local_client_url', result.data.clientUrl.trim().replace(/\/$/, ''));
+          const clientUrl = normalizeOfficialUrl(result.data.clientUrl.trim().replace(/\/$/, '')) || result.data.clientUrl.trim().replace(/\/$/, '');
+          localStorage.setItem('webos_local_client_url', clientUrl);
         } catch {
           // ignore
         }

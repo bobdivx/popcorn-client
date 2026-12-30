@@ -2204,6 +2204,14 @@
       "point2": "This URL is used by the Astro client API routes to proxy to the Rust backend",
       "point3": "Make sure the Rust backend is running and accessible at this URL",
       "point4": "The Rust backend uses port 3000 by default (configurable via BACKEND_PORT)"
+    },
+    "webosClientAddress": {
+      "title": "Client address",
+      "description": "This TV opens {url} by default. To change the client, return to the app address screen.",
+      "field": "Client address",
+      "placeholder": "https://client-popcornn.jeser.app or 192.168.1.20",
+      "action": "Change the client address",
+      "unavailable": "Could not return to the address screen. Close the Popcornn app, then open it again."
     }
   },
   "indexerDefinitionsManager": {

@@ -1,10 +1,12 @@
 ---
 import '../styles/global.css';
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
 ---
 <!doctype html>
 <html lang="fr" data-theme="dark" class="overflow-x-hidden">
   <head>
     <meta charset="UTF-8" />
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Redirection… - Popcornn</title>
   </head>
@@ -16,21 +18,22 @@ import '../styles/global.css';
     <script is:inline>
       (function () {
         try {
+          if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
           var params = new URLSearchParams(window.location.search);
           var id = params.get('contentId') || params.get('id') || params.get('slug');
           if (id) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(id));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(id)));
             return;
           }
           // fallback: /player/<id>
           var m = (window.location.pathname || '').match(/^\/player\/(.+)$/);
           if (m && m[1]) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(m[1]));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(m[1])));
             return;
           }
-          window.location.replace('/dashboard');
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/dashboard'));
         } catch (e) {
-          window.location.replace('/dashboard');
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/dashboard'));
         }
       })();
     </script>

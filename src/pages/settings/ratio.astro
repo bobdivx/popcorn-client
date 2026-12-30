@@ -1,14 +1,27 @@
 ---
 // Fonction retirée de Popcornn (upload vers trackers / outils de ratio) : redirection vers les paramètres.
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../../lib/webos/history-script-src';
 ---
 
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
     <meta name="robots" content="noindex" />
-    <meta http-equiv="refresh" content="0; url=/settings/" />
     <title>Popcornn</title>
-    <script is:inline>location.replace('/settings/');</script>
+    <meta http-equiv="refresh" content="0; url=/settings/" />
+    <script is:inline>
+      try {
+        if (sessionStorage.getItem('popcorn_webos_returning') === '1') {
+          var meta = document.querySelector('meta[http-equiv="refresh"]');
+          if (meta) meta.remove();
+        } else {
+          (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace('/settings/'));
+        }
+      } catch (e) {
+        (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace('/settings/'));
+      }
+    </script>
   </head>
   <body style="background:#0c0d10;color:#fff;font-family:system-ui,sans-serif">
     <p><a href="/settings/" style="color:#f2545b">Paramètres</a></p>

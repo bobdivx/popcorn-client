@@ -11,7 +11,10 @@
     "deep-link:default",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://popcornn.app/*" }]
+      "allow": [
+        { "url": "https://popcornn.jeser.app/*" },
+        { "url": "https://popcornn.app/*" }
+      ]
     }
   ]
 }

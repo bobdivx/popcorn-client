@@ -7,6 +7,7 @@ import { TokenManager } from '../../lib/client/storage.js';
 import { serverApi } from '../../lib/client/server-api.js';
 import { useConfirmDialog } from '../ui/useConfirmDialog';
 import { Modal } from '../ui/Modal';
+import WebOSClientAddressCard from './WebOSClientAddressCard';
 
 export default function ServerSettings() {
   const { t } = useI18n();
@@ -363,6 +364,8 @@ export default function ServerSettings() {
           </div>
         </div>
       </div>
+
+      <WebOSClientAddressCard />
 
       <Modal
         isOpen={showInfoModal}

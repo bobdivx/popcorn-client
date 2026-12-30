@@ -2,6 +2,8 @@
  * Utilitaires de navigation qui préservent le port dans les URLs
  */
 
+import { replaceWebosAware } from '../webos/mark-history-replace';
+
 // Protection contre les redirections multiples
 let lastRedirect: { path: string; timestamp: number } | null = null;
 const REDIRECT_COOLDOWN = 500; // 500ms de cooldown entre redirections
@@ -22,6 +24,11 @@ export function normalizePath(path: string): string {
 export function redirectTo(path: string): void {
   if (typeof window === 'undefined') {
     return;
+  }
+  try {
+    if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
+  } catch {
+    // ignore
   }
   
   // S'assurer que le chemin commence par /
@@ -53,7 +60,9 @@ export function redirectTo(path: string): void {
   // pour que la page courante soit stable (évite erreur -20 quand setup.html ne charge pas).
   if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
     const file = normalizedPath === '/' ? './index.html' : `./${normalizedPath.slice(1)}.html`;
-    const doReplace = () => window.location.replace(file);
+    const doReplace = () => {
+      replaceWebosAware(file);
+    };
     if (document.readyState !== 'complete') {
       window.addEventListener('load', () => setTimeout(doReplace, 100), { once: true });
     } else {
@@ -62,8 +71,20 @@ export function redirectTo(path: string): void {
     return;
   }
 
-  // Utiliser window.location.origin pour préserver le port
-  window.location.href = `${window.location.origin}${normalizedPath}`;
+  // Session LG Lite : une redirection automatique depuis / remplace l'entrée,
+  // sinon Retour revient sur / qui redirige encore.
+  const target = `${window.location.origin}${normalizedPath}`;
+  let liteStartup = false;
+  try {
+    liteStartup = sessionStorage.getItem('popcorn_webos_from_launcher') === '1'
+      && normalizePath(currentPath) === '/';
+  } catch {
+    liteStartup = false;
+  }
+  if (liteStartup) {
+    replaceWebosAware(target);
+  }
+  else window.location.href = target;
 }
 
 /**

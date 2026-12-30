@@ -34,7 +34,7 @@ PUBLIC_CAST_RECEIVER_APP_ID=3F212CD6
 
 Skin URL déclarée dans la console :
 
-`https://client.popcornn.app/cast/receiver.css`
+`https://client-popcornn.jeser.app/cast/receiver.css`
 
 Tant que le statut est **Non publié**, seuls les appareils enregistrés (ex. Google TV) peuvent lancer ce receiver.
 

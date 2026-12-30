@@ -17,6 +17,7 @@ import {
   STORE_BLOCKED_ROUTE_PREFIXES,
   TORRENT_API_PATTERN_SOURCES,
 } from '../lib/distribution';
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
 
 interface Props {
   title?: string;
@@ -30,6 +31,15 @@ const isWebOS = import.meta.env.WEBOS === 'true';
 <html lang="fr" id="html-root" data-theme="dark" data-ui-pack="tesla" class="overflow-x-hidden" data-webos={isWebOS ? 'true' : undefined} data-dev={import.meta.env.DEV ? 'true' : undefined}>
   <head>
     <meta charset="UTF-8" />
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
+    <script is:inline>
+      (function() {
+        var host = (window.location.hostname || '').toLowerCase();
+        var isCloud = host === 'client-popcornn.jeser.app' || host.slice(-('.client-popcornn.jeser.app').length) === '.client-popcornn.jeser.app'
+          || host === 'client.popcornn.app' || host.slice(-('.client.popcornn.app').length) === '.client.popcornn.app';
+        document.documentElement.setAttribute('data-client-origin', isCloud ? 'cloud' : 'local');
+      })();
+    </script>
     {IS_STORE_BUILD && (
       <script
         is:inline
@@ -40,14 +50,15 @@ const isWebOS = import.meta.env.WEBOS === 'true';
           window.__POPCORN_DISTRIBUTION__ = storeDistribution;
           try {
             var p = (location.pathname || '/').replace(/\/+$/, '') || '/';
+            if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
             if (p === '/torrents' || p.indexOf('/torrents/') === 0) {
-              location.replace('/media' + location.search + location.hash);
+              (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace('/media' + location.search + location.hash));
               return;
             }
             for (var i = 0; i < storeBlockedRoutes.length; i++) {
               var b = storeBlockedRoutes[i];
               if (p === b || p.indexOf(b + '/') === 0) {
-                location.replace('/dashboard');
+                (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace('/dashboard'));
                 return;
               }
             }
@@ -99,7 +110,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
             localStorage.removeItem('popcorn_demo_mode');
             try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e) {}
             try { localStorage.setItem('popcorn_intro_skipped', '1'); } catch (e2) {}
-            location.replace(location.origin + '/');
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.origin + '/'));
             return;
           }
           var path = location.pathname || '';
@@ -619,7 +630,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
         if (window.location.search.includes('id=') || window.location.search.includes('contentId=')) return;
         const isFile = window.location.protocol === 'file:';
         const target = isFile ? 'player.html?id=' + encodeURIComponent(id) : '/player?id=' + encodeURIComponent(id);
-        window.location.replace(target);
+        (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace(target));
       })();
 
       // Enregistrer les pieges a erreurs (DOM dispo ici) + masquer le fallback quand l'app a rendu
@@ -679,7 +690,7 @@ const isWebOS = import.meta.env.WEBOS === 'true';
               try { localStorage.removeItem('popcorn_demo_mode'); } catch (e) {}
               try { sessionStorage.setItem('popcorn_demo_leaving', '1'); } catch (e2) {}
               try { localStorage.setItem('popcorn_intro_skipped', '1'); } catch (e3) {}
-              location.replace(location.origin + '/');
+              (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),location.replace(location.origin + '/'));
             };
             document.body.appendChild(btn);
           } catch (e) {}

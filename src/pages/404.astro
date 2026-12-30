@@ -5,11 +5,13 @@ import '../styles/global.css';
 // IMPORTANT (site statique):
 // Aucune logique serveur au runtime. On gère donc les "routes dynamiques"
 // via une redirection côté navigateur (JS) depuis la 404.
+import { WEBOS_HISTORY_SCRIPT_SRC } from '../lib/webos/history-script-src';
 ---
 <!DOCTYPE html>
 <html lang="fr" data-theme="dark" class="overflow-hidden">
   <head>
     <meta charset="UTF-8" />
+    <script is:inline src={WEBOS_HISTORY_SCRIPT_SRC}></script>
     <script is:inline>
       (function(){try{var s=localStorage.getItem('popcorn_client_user_preferences');var t='dark';if(s){var p=JSON.parse(s);t=p.theme||'auto';}if(t==='auto'){var h=new Date().getHours();t=(h>=7&&h<20)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}})();
     </script>
@@ -28,16 +30,17 @@ import '../styles/global.css';
           var pathname = window.location.pathname || '';
 
           // /player/<id>  -> /torrents?slug=<id>
+          if (sessionStorage.getItem('popcorn_webos_returning') === '1') return;
           var mPlayer = pathname.match(/^\/player\/(.+)$/);
           if (mPlayer && mPlayer[1]) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(mPlayer[1]));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(mPlayer[1])));
             return;
           }
 
           // /torrents/<slug> -> /torrents?slug=<slug>
           var mTorrents = pathname.match(/^\/torrents\/(.+)$/);
           if (mTorrents && mTorrents[1]) {
-            window.location.replace('/torrents?slug=' + encodeURIComponent(mTorrents[1]));
+            (window.__popcornMarkHistoryReplace&&window.__popcornMarkHistoryReplace(),window.location.replace('/torrents?slug=' + encodeURIComponent(mTorrents[1])));
             return;
           }
         } catch (e) {

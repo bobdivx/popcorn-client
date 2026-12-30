@@ -244,7 +244,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         // Pocket ID : ouverture dans le navigateur système et retour par deep link
-        // (https://popcornn.app/app/auth/* ou popcornn://auth/*).
+        // (https://popcornn.jeser.app/app/auth/*, ancien hôte popcornn.app, ou popcornn://auth/*).
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![

@@ -1,7 +1,7 @@
 # Build de l'app webOS NATIVE (UI embarquée dans l'IPK) — séparée de l'app lite com.popcorn.client.webos.
 # Produit com.popcorn.client.webos.native_<version>_all.ipk : artefact + pre-release "webos-native-v<version>".
 # Pre-release (jamais "latest") : n'interfère pas avec /releases/latest (APK / desktop).
-# Lien stable toujours à jour : https://popcornn.app/download/webos-native
+# Lien stable toujours à jour : https://popcornn.jeser.app/download/webos-native
 # Déclencheur : manuel uniquement (app native abandonnée le 19/10/2026).
 name: WebOS Native Build (IPK)
 
@@ -63,6 +63,9 @@ jobs:
         run: npm ci
 
       - name: Build UI (Astro, thème éditorial, détection TV au runtime)
+        env:
+          PUBLIC_POPCORN_WEB_URL: https://popcornn.jeser.app
+          PUBLIC_CLIENT_URL: https://client-popcornn.jeser.app
         run: |
           npx astro build
           test -f dist/index.html
@@ -115,7 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="webos-native-v${{ steps.v.outputs.version }}"
-          NOTES="Popcornn Native (beta) — app webOS ${APP_ID}, UI embarquée (serveur local 127.0.0.1:18687). Ne remplace pas com.popcorn.client.webos. Commit ${GITHUB_SHA}. Installation : ares-install -d <tv> $(basename "$IPK") — ou Paramètres → Déploiement webOS sur votre serveur Popcornn. Lien toujours à jour : https://popcornn.app/download/webos-native"
+          NOTES="Popcornn Native (beta) — app webOS ${APP_ID}, UI embarquée (serveur local 127.0.0.1:18687). Ne remplace pas com.popcorn.client.webos. Commit ${GITHUB_SHA}. Installation : ares-install -d <tv> $(basename "$IPK") — ou Paramètres → Déploiement webOS sur votre serveur Popcornn. Lien toujours à jour : https://popcornn.jeser.app/download/webos-native"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPK" --clobber
           else

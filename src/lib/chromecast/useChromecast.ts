@@ -41,7 +41,7 @@ function getReceiverApplicationId(): string {
   return fromEnv || POPCORNN_CAST_RECEIVER_APP_ID;
 }
 
-const POPCORNN_CAST_LOGO_URL = 'https://client.popcornn.app/apple-touch-icon.png';
+const POPCORNN_CAST_LOGO_URL = 'https://client-popcornn.jeser.app/apple-touch-icon.png';
 
 function toAbsoluteMediaUrl(src: string): string {
   if (!src) return src;

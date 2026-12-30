@@ -1,7 +1,7 @@
 /**
  * Prérequis côté propriétaire avant d'inviter quelqu'un.
  *
- * L'invité ouvre son lien d'invitation puis Popcornn sur https://client.popcornn.app (HTTPS,
+ * L'invité ouvre son lien d'invitation puis Popcornn sur https://client-popcornn.jeser.app (HTTPS,
  * depuis Internet) : l'URL du serveur enregistrée dans la configuration cloud (backendUrl) doit
  * donc être joignable publiquement en HTTPS. Une adresse vide, en HTTP (contenu mixte bloqué par
  * le navigateur) ou sur le réseau local / privé (192.168.x.x, 10.x, localhost, *.local, Tailscale

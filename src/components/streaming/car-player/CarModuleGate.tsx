@@ -3,6 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { useServerCapabilities } from '../../../lib/capabilities';
 import { CAR_MODULE_FEATURES, isCarModuleAvailable } from '../../../lib/distribution';
 import { canAccess } from '../../../lib/permissions';
+import { replaceWebosAware } from '../../../lib/webos/mark-history-replace';
 
 /**
  * Pages voiture (/car, /car/lab, /car/probe) : module activable `car_lab`.
@@ -23,7 +24,7 @@ export default function CarModuleGate({ children }: { children: ComponentChildre
     } catch {
       admin = false;
     }
-    if (admin) window.location.replace(`/settings/modules/?missing=${encodeURIComponent(CAR_MODULE_FEATURES[0])}`);
+    if (admin) replaceWebosAware(`/settings/modules/?missing=${encodeURIComponent(CAR_MODULE_FEATURES[0])}`);
   }, [available, caps]);
 
   if (available) return <>{children}</>;

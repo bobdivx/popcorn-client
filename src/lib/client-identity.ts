@@ -15,7 +15,7 @@ export function getClientPlatform(): string {
     const host = (window.location?.hostname || '').toLowerCase();
     const ua = navigator.userAgent || '';
     if (isWebOSTV()) {
-      // Native = UI embarquee servie en local (file:// ou 127.0.0.1); lite = charge client.popcornn.app.
+      // Native = UI embarquee servie en local (file:// ou 127.0.0.1); lite = charge le client distant.
       const isLocal = proto === 'file:' || host === '127.0.0.1' || host === 'localhost';
       return isLocal ? 'webos-native' : 'webos-lite';
     }
