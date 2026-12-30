@@ -1,7 +1,8 @@
 # Dependencies & build output
 node_modules
-# dist est ignoré pour le Dockerfile de compilation ; la CI runtime le réintroduit
-# via docker/Dockerfile.runtime.dockerignore (contexte = dist déjà construit).
+# dist est ignoré : le Dockerfile de compilation et docker/Dockerfile.ci
+# reconstruisent le site dans l'image. docker/Dockerfile.runtime.dockerignore
+# ne sert qu'à un empaquetage manuel d'un dist déjà construit.
 dist
 .output
 .astro

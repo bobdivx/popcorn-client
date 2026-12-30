@@ -17,6 +17,7 @@
  */
 
 import { getCachedCapabilities, isCapabilityAvailable } from './capabilities';
+import { isDemoMode } from './backend-config';
 
 export type Distribution = 'default' | 'play' | 'msstore';
 
@@ -44,11 +45,13 @@ export const TORRENT_FEATURES_ENABLED: boolean = !IS_STORE_BUILD;
  * (GET /api/client/capabilities). Serveur ancien ou capacités inconnues → vrai (comportement historique).
  */
 export function isTorrentModuleAvailable(): boolean {
+  if (isDemoMode()) return false;
   return TORRENT_FEATURES_ENABLED && isCapabilityAvailable('torrent');
 }
 
-/** Module indexers utilisable (build + serveur). */
+/** Module indexers utilisable (build + serveur). Jamais en mode démo. */
 export function isIndexersModuleAvailable(): boolean {
+  if (isDemoMode()) return false;
   return TORRENT_FEATURES_ENABLED && isCapabilityAvailable('indexers');
 }
 
@@ -58,6 +61,7 @@ export function isIndexersModuleAvailable(): boolean {
  * serveur ancien → vrai (comportement historique).
  */
 export function isRequestsAvailable(): boolean {
+  if (isDemoMode()) return false;
   return TORRENT_FEATURES_ENABLED && isCapabilityAvailable('requests') && isCapabilityAvailable('indexers');
 }
 

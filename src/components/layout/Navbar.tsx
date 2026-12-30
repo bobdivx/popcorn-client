@@ -184,12 +184,21 @@ export default function Navbar() {
   const searchUi = TORRENT_FEATURES_ENABLED;
   // Demandes : capacité `requests` (module Indexers), indépendante du moteur torrent.
   const requestsUi = isRequestsUiVisible(serverCapabilities, moduleCtx);
-  const platformsUi = !isRouteBlockedInStoreBuild('/plateformes');
+  const demoSession = demoMode || isDemoMode();
+  const platformsUi = !demoSession && !isRouteBlockedInStoreBuild('/plateformes');
 
   // Page d'un module absent du serveur (lien direct, favori, module désinstallé) : plutôt qu'une page
   // en erreur, on explique ce qui manque (admin → Paramètres > Modules) ou on revient à l'accueil.
+  // En démo, les capacités serveur restent souvent inconnues : les routes catalogue / indexeurs
+  // sont quand même renvoyées à l'accueil.
   useEffect(() => {
-    if (IS_STORE_BUILD || !serverCapabilities || typeof window === 'undefined') return;
+    if (IS_STORE_BUILD || typeof window === 'undefined') return;
+    if (!demoSession && !serverCapabilities) return;
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (demoSession && (path === '/series' || path.startsWith('/series/'))) {
+      replaceWebosAware('/dashboard');
+      return;
+    }
     const missing = missingCapabilityForRoute(window.location.pathname);
     if (!missing) return;
     let admin = false;
@@ -198,9 +207,9 @@ export default function Navbar() {
     } catch {
       admin = false;
     }
-    const target = admin ? `/settings/modules/?missing=${encodeURIComponent(missing)}` : '/dashboard';
+    const target = !demoSession && admin ? `/settings/modules/?missing=${encodeURIComponent(missing)}` : '/dashboard';
     replaceWebosAware(target);
-  }, [serverCapabilities]);
+  }, [serverCapabilities, demoSession]);
 
   // Statut de sync unifié : abonnement au store + démarrage du polling quand l'utilisateur est connecté
   useEffect(() => {
@@ -242,7 +251,10 @@ export default function Navbar() {
     { label: t('nav.home'), href: '/dashboard', match: 'exact', icon: Home },
     // Sur certains environnements (Tauri / WebView), les routes "directory" nécessitent un slash final.
     { label: t('nav.films'), href: '/films/', match: 'prefix', icon: Film },
-    { label: t('nav.series'), href: '/series/', match: 'prefix', icon: Tv2 },
+    // La bibliothèque démo ne contient que des films : la page Séries serait vide.
+    ...(!demoSession
+      ? [{ label: t('nav.series'), href: '/series/', match: 'prefix' as const, icon: Tv2 }]
+      : []),
     // Plateformes de streaming (Netflix, Disney+…) : catalogue + exclusivités par service.
     // Catalogue TMDB : absent en mode bibliothèque seule (serveur sans Indexers ou `discover` désactivé).
     ...(platformsUi

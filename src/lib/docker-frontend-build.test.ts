@@ -25,6 +25,16 @@ describe('Dockerfile frontend', () => {
     expect(text).not.toMatch(/RUN chmod/);
   });
 
+  it('docker/Dockerfile.ci compile sur BUILDPLATFORM puis copie dist dans nginx', () => {
+    const text = readFileSync(resolve('docker/Dockerfile.ci'), 'utf8');
+    expect(text).toMatch(/FROM --platform=\$BUILDPLATFORM node:22-alpine AS builder/);
+    expect(text).toMatch(/timeout 20m npm run build/);
+    expect(text).toMatch(/FROM nginx:alpine/);
+    expect(text).toMatch(/COPY --from=builder \/app\/dist \/usr\/share\/nginx\/html/);
+    expect(text).toMatch(/COPY --chmod=755 docker\/docker-entrypoint.sh/);
+    expect(text).not.toMatch(/RUN chmod/);
+  });
+
   it('le workflow Docker ne commit VERSION.json qu’après publication', () => {
     const workflow = readFileSync(resolve('.github/workflows/docker-publish-frontend.yml'), 'utf8');
     const buildJob = workflow.slice(workflow.indexOf('build-and-push:'));
@@ -33,11 +43,18 @@ describe('Dockerfile frontend', () => {
     expect(commitIdx).toBeGreaterThan(-1);
     expect(pushIdx).toBeGreaterThan(-1);
     expect(commitIdx).toBeGreaterThan(pushIdx);
-    expect(workflow).toMatch(/docker\/Dockerfile.runtime/);
-    expect(workflow).toMatch(/timeout 20m npm run build/);
-    expect(workflow).toMatch(/Check native build tools on the self-hosted runner/);
+    expect(workflow).toMatch(/docker\/Dockerfile.ci/);
+    expect(workflow).not.toMatch(/docker run/);
+    expect(workflow).not.toMatch(/GITHUB_WORKSPACE}:\/app/);
+    expect(workflow).toMatch(/Check Docker on the self-hosted runner/);
+    expect(workflow).not.toMatch(/setup-node/);
+    expect(workflow).not.toMatch(/command -v npm/);
     expect(workflow).toMatch(/git pull --rebase origin/);
-    expect(buildJob).toMatch(/timeout-minutes: 20/);
+    const fallback = readFileSync(resolve('.github/workflows/docker-publish-frontend-github.yml'), 'utf8');
+    expect(fallback).toMatch(/docker\/Dockerfile.ci/);
+    expect(fallback).not.toMatch(/docker run/);
+    expect(fallback).not.toMatch(/setup-node/);
+    expect(buildJob).toMatch(/timeout-minutes: 35/);
     expect(buildJob).toMatch(/APP_GIT_SHA=/);
     expect(buildJob).toMatch(/APP_BUILD_REF=/);
   });

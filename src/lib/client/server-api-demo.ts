@@ -14,6 +14,7 @@ import type {
 } from './server-api/types.js';
 import { isDemoAccountMode } from '../backend-config.js';
 import { getDemoLibraryMedia } from '../demo-library.js';
+import { POPCORNN_WEB_ORIGIN } from '../domains.js';
 
 const DEMO_USER_ID = 'demo-user-id';
 const DEMO_EMAIL = 'demo@popcorn.local';
@@ -49,17 +50,23 @@ const WEBTORRENT_POSTERS = {
   cosmosLaundromat: '/media-generic.svg',
 } as const;
 
-/** Base URL du site popcorn-web (pour le média démo : Big Buck Bunny hébergé dans public/media). */
-function getDemoWebBaseUrl(): string {
-  const env = (import.meta.env.PUBLIC_WEB_APP_URL || '').trim().replace(/\/$/, '');
+/**
+ * Base URL du site popcorn-web (média démo : Big Buck Bunny dans public/media).
+ * Le client hébergé est servi sur client-popcornn.jeser.app : le fichier n'y est pas,
+ * il est sur https://popcornn.jeser.app. localhost seulement en dev local.
+ */
+export function getDemoWebBaseUrl(): string {
+  const env = (import.meta.env.PUBLIC_WEB_APP_URL || import.meta.env.PUBLIC_POPCORN_WEB_URL || '')
+    .trim()
+    .replace(/\/$/, '');
   if (env) return env;
   if (typeof window !== 'undefined') {
     const host = (window.location?.hostname || '').toLowerCase();
-    if (host === 'popcornn.jeser.app' || host === 'popcornn.app' || host === 'www.popcornn.app') {
-      return 'https://popcornn.jeser.app';
+    if (import.meta.env.DEV && (host === 'localhost' || host === '127.0.0.1')) {
+      return 'http://localhost:4321';
     }
   }
-  return 'http://localhost:4321';
+  return POPCORNN_WEB_ORIGIN;
 }
 
 /** Chemin relatif du MP4 démo sur popcorn-web (public/media/films/Big-Buck/video.mp4). */
@@ -626,6 +633,12 @@ export function createDemoServerApi(): Record<string, unknown> {
     },
     async checkTorrentDownload(): Promise<ApiResponse<unknown>> {
       return success({ downloadable: false, status_code: 200, message: 'demo' });
+    },
+    async listStreamingPlatforms(): Promise<ApiResponse<{ region: string; platforms: unknown[] }>> {
+      return success({ region: 'FR', platforms: [] });
+    },
+    async getStreamingPlatform(): Promise<ApiResponse<unknown>> {
+      return { success: false, error: 'demo' };
     },
   };
 }

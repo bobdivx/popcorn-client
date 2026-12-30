@@ -216,7 +216,10 @@ export function exitDemoMode(): void {
   url.pathname = '/';
   url.search = '';
   url.hash = '';
-  replaceWebosAware(url.toString());
+  const target = url.toString();
+  const rewind = (window as unknown as { __popcornExitDemoToLanding?: (href: string) => boolean }).__popcornExitDemoToLanding;
+  if (typeof rewind === 'function' && rewind(target)) return;
+  replaceWebosAware(target);
 }
 
 /**
