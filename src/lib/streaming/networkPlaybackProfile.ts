@@ -48,11 +48,17 @@ function readConnection(): NavigatorConnection | null {
 function classify(conn: NavigatorConnection | null): NetworkEffectiveType {
   if (!conn) return 'unknown';
   if (conn.type === 'wifi' || conn.type === 'ethernet') return 'wifi';
+  // Desktop / WebView : effectiveType vaut souvent « 4g » même en Ethernet.
+  // Ne faire confiance à 2g/3g/4g que sur une liaison cellulaire explicite.
+  const cellular = conn.type === 'cellular' || conn.type === 'wimax';
   const t = (conn.effectiveType || '').toLowerCase();
-  if (t === 'slow-2g' || t === '2g' || t === '3g' || t === '4g') return t;
+  if (cellular && (t === 'slow-2g' || t === '2g' || t === '3g' || t === '4g')) return t;
   if ((conn.downlink ?? 0) >= 10) return 'wifi';
-  if ((conn.downlink ?? 0) >= 1.5) return '4g';
-  if ((conn.downlink ?? 0) > 0) return '3g';
+  if (cellular && (conn.downlink ?? 0) >= 1.5) return '4g';
+  if (cellular && (conn.downlink ?? 0) > 0) return '3g';
+  // Sans type cellulaire : traiter comme Wi‑Fi / auto (qualité max adaptée).
+  if (!cellular && (t === '4g' || t === '3g' || !t)) return 'wifi';
+  if (t === 'slow-2g' || t === '2g') return t;
   return 'unknown';
 }
 
@@ -92,12 +98,16 @@ export function getNetworkPlaybackProfile(
     startLevel = 0;
     abrBandWidthFactor = 0.7;
     label = '4G — 720p pour démarrer plus vite';
-  } else if (effectiveType === 'wifi') {
+  } else if (effectiveType === 'wifi' || effectiveType === 'unknown') {
+    // Qualité auto / max : laisser le serveur proposer la meilleure hauteur source.
     suggestedMaxHeight = null;
     maxBufferLength = isRemoteStream ? 120 : 90;
     startLevel = -1;
     abrBandWidthFactor = 0.85;
-    label = 'Wi‑Fi / Ethernet — qualité auto';
+    label =
+      effectiveType === 'wifi'
+        ? 'Wi‑Fi / Ethernet — qualité auto'
+        : 'Réseau inconnu — qualité auto';
   }
 
   if (isRemoteStream && suggestedMaxHeight != null) {

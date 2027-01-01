@@ -363,8 +363,8 @@ export function useScrubNav(options: {
 
   /**
    * Remplissage de la barre :
-   * - drag / scrub desktop → aperçu
-   * - TV : suit la lecture ; n’utilise l’index scrub que s’il a divergé (nav flèches)
+   * - drag / parcours vignettes → aperçu
+   * - sinon toujours la tête de lecture (évite horloge à 4:30 vs barre à 50 % après seek HLS)
    */
   const progressPercent = (() => {
     if (effectiveDurationForProgress <= 0) {
@@ -373,19 +373,10 @@ export function useScrubNav(options: {
     if (isDraggingScrub && dragPreviewPercent != null) {
       return dragPreviewPercent;
     }
-    if (scrubEnabled) {
-      if (isTV && tvScrubIndexExternal != null) {
-        const scrubTime = timeForScrubIndex(tvScrubIndex);
-        // Aperçu scrub uniquement si l’utilisateur a navigué loin de la tête de lecture.
-        if (Math.abs(scrubTime - currentTime) >= 0.75) {
-          return Math.min(100, Math.max(0, (scrubTime / effectiveDurationForProgress) * 100));
-        }
-        return playheadPercent;
-      }
-      if (!isTV) {
-        const followScrub = !isPlaying || isDraggingScrub;
-        const t = followScrub ? timeForScrubIndex(tvScrubIndex) : currentTime;
-        return Math.min(100, Math.max(0, (t / effectiveDurationForProgress) * 100));
+    if (scrubEnabled && (isBrowsingScrub || (isTV && tvScrubIndexExternal != null))) {
+      const scrubTime = timeForScrubIndex(tvScrubIndex);
+      if (Math.abs(scrubTime - currentTime) >= 0.75) {
+        return Math.min(100, Math.max(0, (scrubTime / effectiveDurationForProgress) * 100));
       }
     }
     return playheadPercent;

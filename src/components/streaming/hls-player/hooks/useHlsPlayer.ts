@@ -732,9 +732,9 @@ export function useHlsPlayer({
           abrBandWidthFactor: net.abrBandWidthFactor,
           abrBandWidthUpFactor: Math.min(0.7, net.abrBandWidthFactor),
           abrMaxWithRealBitrate: true,
-          // Qualité adaptée au player et au débit ; 4G démarre au niveau le plus bas.
+          // Qualité adaptée au player et au débit ; réseaux lents démarrent bas, Wi‑Fi en ABR.
           capLevelToPlayerSize: true,
-          startLevel: 0,
+          startLevel: typeof net.startLevel === 'number' ? net.startLevel : -1,
           // Timeouts : plus longs pour flux distant (latence réseau) et prévenir le drop massif
           fragLoadingTimeOut: isRemoteStream ? 90000 : 60000,
           manifestLoadingTimeOut: isRemoteStream ? 60000 : 45000,
@@ -762,7 +762,10 @@ export function useHlsPlayer({
           },
         });
         hlsRef.current = hls;
-        cleanupFunctions.push(armHlsQualityLadder(hls, video));
+        // Échelle progressive uniquement quand on démarre volontairement bas (cellulaire).
+        if (net.startLevel === 0) {
+          cleanupFunctions.push(armHlsQualityLadder(hls, video));
+        }
 
         // Changement de qualité (même fichier, autre max_height) : conserver la position
         if (
@@ -2159,12 +2162,37 @@ export function useHlsPlayer({
     };
 
     let cleanupFromInit: (() => void) | null = null;
+    let cancelled = false;
     void initializeVideo().then((fn) => {
+      if (cancelled) {
+        try {
+          fn?.();
+        } catch {
+          // ignore
+        }
+        return;
+      }
       cleanupFromInit = fn;
     });
 
+    // Filet : si le chargement reste bloqué (ex. seek serveur en course) trop longtemps,
+    // surface une erreur au lieu de rester sur « CHARGEMENT 0 % ».
+    const stuckTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (hasStartedPlayingRef.current) return;
+      setError((prev) =>
+        prev
+          ? prev
+          : 'La lecture ne démarre pas. Vérifiez la connexion au serveur, puis réessayez.',
+      );
+      setIsLoading(false);
+      setLoadingStatusMessage(null);
+    }, 45000);
+
     // Nettoyer lors du démontage ou changement de deps : appeler le cleanup complet
     return () => {
+      cancelled = true;
+      window.clearTimeout(stuckTimer);
       const cleanup = fullCleanupRef.current ?? cleanupFromInit;
       if (cleanup) {
         fullCleanupRef.current = null;

@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'preact/hooks';
-import { getBackendUrl, setBackendUrl as saveBackendUrl, clearBackendUrl, hasBackendUrl, isBackendUrlSameAsClientUrl } from '../../lib/backend-config.js';
+import { getBackendUrl, setBackendUrl as saveBackendUrl, clearBackendUrl, hasBackendUrl, isBackendUrlSameAsClientUrl, canGuessDefaultBackend } from '../../lib/backend-config.js';
 import { useI18n } from '../../lib/i18n/useI18n';
 import { HelpCircle } from 'lucide-preact';
 import { saveUserConfigMerge } from '../../lib/api/popcorn-web.js';
 import { TokenManager } from '../../lib/client/storage.js';
-import { serverApi } from '../../lib/client/server-api.js';
+import { preserveSessionOnServerChange } from '../../lib/client/preserve-session-on-server-change.js';
 import { useConfirmDialog } from '../ui/useConfirmDialog';
 import { Modal } from '../ui/Modal';
 import WebOSClientAddressCard from './WebOSClientAddressCard';
+import { isCloudClient } from '../../lib/client-origin.js';
 
 export default function ServerSettings() {
   const { t } = useI18n();
@@ -61,12 +62,26 @@ export default function ServerSettings() {
       }
     } catch (err) {
       console.error('Erreur lors du chargement de l\'URL du backend:', err);
-      const defaultUrl = 'http://127.0.0.1:3000';
+      const defaultUrl = canGuessDefaultBackend() && !isCloudClient() ? 'http://127.0.0.1:3000' : '';
       setBackendUrl(defaultUrl);
       setSavedBackendUrl(null);
     } finally {
       setLoading(false);
     }
+  };
+
+  const keepSessionAfterServerChange = () => {
+    preserveSessionOnServerChange({
+      saveTokens: (access, refresh) => {
+        try {
+          localStorage.setItem('access_token', access);
+          localStorage.setItem('refresh_token', refresh);
+          window.dispatchEvent(new Event('popcorn-auth-changed'));
+        } catch {
+          // ignore
+        }
+      },
+    });
   };
 
   const handleTest = async () => {
@@ -160,7 +175,7 @@ export default function ServerSettings() {
         saveBackendUrl(backendUrl.trim());
         if (previousUrl !== newUrl) {
           try {
-            serverApi.logout();
+            keepSessionAfterServerChange();
           } catch {
             // ignore
           }
@@ -205,7 +220,7 @@ export default function ServerSettings() {
 
       if (previousUrl !== newUrl) {
         try {
-          serverApi.logout();
+          keepSessionAfterServerChange();
         } catch {
           // ignore
         }
@@ -239,16 +254,21 @@ export default function ServerSettings() {
       setSaving(true);
       setError('');
 
-      // Réinitialiser l'URL et invalider la session (tokens / user) pour éviter
-      // d'envoyer d'anciens tokens après une "nouvelle installation" ou changement de serveur
+      // Réinitialiser l'URL. Sur client hébergé : pas de fallback 127.0.0.1.
+      // On conserve la session cloud ; seule une session serveur locale pls1 est retirée.
       clearBackendUrl();
       try {
-        serverApi.logout();
+        keepSessionAfterServerChange();
       } catch {
         // ignore
       }
-      const defaultUrl = 'http://127.0.0.1:3000';
-      setBackendUrl(defaultUrl);
+      const defaultUrl = canGuessDefaultBackend() && !isCloudClient() ? 'http://127.0.0.1:3000' : '';
+      if (defaultUrl) {
+        saveBackendUrl(defaultUrl);
+        setBackendUrl(defaultUrl);
+      } else {
+        setBackendUrl('');
+      }
       setSavedBackendUrl(null);
       setSuccess(t('serverSettings.resetSuccess'));
     } catch (err) {

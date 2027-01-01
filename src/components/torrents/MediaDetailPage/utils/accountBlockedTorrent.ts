@@ -17,7 +17,10 @@ const HEX_HASH = /^[a-fA-F0-9]{40}$/;
 export function isAccountBlockedStalled(t: AccountBlockCandidate | null | undefined): boolean {
   if (!t || t.tracker_account_blocked !== true) return false;
   if (!t.info_hash || !HEX_HASH.test(String(t.info_hash).trim())) return false;
-  if (t.state === 'completed' || t.state === 'seeding' || t.files_available === true) return false;
+  if (t.state === 'completed' || t.state === 'seeding') return false;
+  if (typeof t.progress === 'number' && t.progress >= 0.99) return false;
+  // Des octets locaux existent déjà : pas un « 0 octet » bloqué (même si partiel).
+  if (t.files_available === true) return false;
   if ((t.downloaded_bytes ?? 0) > 0 || (t.progress ?? 0) > 0) return false;
   return true;
 }

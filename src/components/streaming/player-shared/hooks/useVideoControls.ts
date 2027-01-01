@@ -12,6 +12,7 @@ import {
   getBufferAheadSeconds,
   getBufferedTimelinePercent,
 } from '../utils/bufferMetrics';
+import { resolveDisplayMediaTime } from '../../../../lib/streaming/resolveDisplayMediaTime';
 
 interface UseVideoControlsProps {
   videoRef: { current: HTMLVideoElement | null };
@@ -59,6 +60,8 @@ export function useVideoControls({
   const hasTriedUnmuteOnTVRef = useRef<boolean>(false);
   const isLoadingRef = useRef(isLoading);
   isLoadingRef.current = isLoading;
+  /** Dernière cible de seek (reload ou natif) pour corriger un currentTime relatif HLS EVENT. */
+  const lastSeekTargetRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (hlsDuration && hlsDuration > 0 && isFinite(hlsDuration)) {
@@ -393,6 +396,7 @@ export function useVideoControls({
       const clamped = durationValue
         ? Math.max(0, Math.min(durationValue, targetTime))
         : Math.max(0, targetTime);
+      lastSeekTargetRef.current = clamped;
       const shouldResume = !video.paused && !userPausedRef.current;
       const resumeIfNeeded = () => {
         if (!shouldResume) return;
@@ -466,7 +470,25 @@ export function useVideoControls({
     video.muted = !video.muted;
   };
 
-  const displayCurrentTime = pendingSeekPosition > 0 && isLoading ? pendingSeekPosition : currentTime;
+  const seekableStart = (() => {
+    try {
+      const video = videoRef.current;
+      if (!video?.seekable || video.seekable.length === 0) return null;
+      return video.seekable.start(0);
+    } catch {
+      return null;
+    }
+  })();
+  if (pendingSeekPosition > 0) {
+    lastSeekTargetRef.current = pendingSeekPosition;
+  }
+  const displayCurrentTime = resolveDisplayMediaTime({
+    mediaCurrentTime: currentTime,
+    pendingSeekSeconds: pendingSeekPosition,
+    lastSeekTargetSeconds: lastSeekTargetRef.current,
+    seekableStart,
+    isLoading,
+  });
 
   /** Affiche les contrôles et programme le masquage (desktop/mobile). Sur TV, no-op timer (TV hook). */
   const revealControls = useCallback(() => {

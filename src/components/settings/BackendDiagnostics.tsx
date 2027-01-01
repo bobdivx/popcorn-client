@@ -4,6 +4,8 @@ import { getBackendUrl } from '../../lib/backend-config';
 import { isTauri } from '../../lib/utils/tauri';
 import { validateInvitationCloud, getPopcornWebApiUrl } from '../../lib/api/popcorn-web';
 import { useI18n } from '../../lib/i18n/useI18n';
+import { isCloudClient } from '../../lib/client-origin';
+import { TokenManager } from '../../lib/client/storage';
 
 type Row = {
   name: string;
@@ -24,7 +26,7 @@ export default function BackendDiagnostics() {
   const [report, setReport] = useState<string>('');
   const [copyMsg, setCopyMsg] = useState<string>('');
   const [runOnBoot, setRunOnBoot] = useState<boolean>(false);
-  const [altBackendUrl, setAltBackendUrl] = useState<string>('http://10.0.2.2:3000');
+  const [altBackendUrl, setAltBackendUrl] = useState<string>('');
 
   const backendUrl = (() => {
     try {
@@ -159,9 +161,18 @@ export default function BackendDiagnostics() {
           url += (endpoint.includes('?') ? '&' : '?') + params.toString();
         }
         
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        try {
+          const token = TokenManager.getServerAuthToken();
+          if (token) headers.Authorization = `Bearer ${token}`;
+          const uid = envInfo.userId;
+          if (uid) headers['X-User-ID'] = uid;
+        } catch {
+          // ignore
+        }
         const options: RequestInit = {
           method,
-          headers: { 'Content-Type': 'application/json' },
+          headers,
         };
         // Ne pas ajouter de body pour GET, HEAD, OPTIONS
         if (body && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
@@ -281,8 +292,11 @@ export default function BackendDiagnostics() {
         };
       };
 
-      // Tester avec l'URL configurée
-      const backendBase = backendUrl || 'http://127.0.0.1:3000';
+      // Tester avec l'URL configurée — jamais de fallback 127.0.0.1 / 10.0.2.2 sur le client hébergé.
+      const hosted = isCloudClient();
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const isAndroidEmulator = /Android/i.test(ua) && /sdk|Emulator|Android SDK/i.test(ua);
+      const backendBase = (backendUrl || '').trim();
       const testWithUrl = async (baseUrl: string, label: string) => {
         await timed(`${label} - health (/api/client/health)`, () => testEndpoint(baseUrl, '/api/client/health'), `${baseUrl}/api/client/health`);
         // Corriger: /api/torrents/list est GET avec query parameters, pas POST avec body
@@ -292,18 +306,29 @@ export default function BackendDiagnostics() {
         await timed(`${label} - indexers (/api/client/admin/indexers)`, () => testEndpoint(baseUrl, '/api/client/admin/indexers'), `${baseUrl}/api/client/admin/indexers`);
       };
 
-      // Tester avec l'URL principale
-      await testWithUrl(backendBase, `Backend (${backendBase})`);
+      if (!backendBase) {
+        out.push({
+          name: 'Backend',
+          ok: false,
+          message: hosted
+            ? 'Aucun serveur configuré. Renseignez l’URL dans Paramètres → Serveur (pas de fallback local sur le client hébergé).'
+            : 'Aucun serveur configuré.',
+        });
+      } else {
+        await testWithUrl(backendBase, `Backend (${backendBase})`);
+      }
       
-      // Tester avec l'URL alternative si différente
-      const altBase = altBackendUrl.trim() || 'http://10.0.2.2:3000';
-      if (altBase !== backendBase) {
-        // Identifier si c'est l'IP de l'émulateur Android
-        const isEmulatorIp = altBase.includes('10.0.2.2');
+      // URL alternative : uniquement si l'utilisateur en a saisi une.
+      // Ne jamais tester 10.0.2.2 automatiquement hors émulateur Android (et jamais sur le web hébergé).
+      const altBase = altBackendUrl.trim();
+      const allowEmulatorProbe = !hosted && isAndroidEmulator && (!altBase || altBase.includes('10.0.2.2'));
+      const altToTest = altBase || (allowEmulatorProbe ? 'http://10.0.2.2:3000' : '');
+      if (altToTest && altToTest !== backendBase) {
+        const isEmulatorIp = altToTest.includes('10.0.2.2');
         const altLabel = isEmulatorIp 
-          ? `Backend Émulateur Android (${altBase})`
-          : `Backend Alt (${altBase})`;
-        await testWithUrl(altBase, altLabel);
+          ? `Backend Émulateur Android (${altToTest})`
+          : `Backend Alt (${altToTest})`;
+        await testWithUrl(altToTest, altLabel);
       }
       const popcornWebUrl = (() => {
         try {
@@ -495,7 +520,8 @@ export default function BackendDiagnostics() {
     try {
       setRunOnBoot(localStorage.getItem(STORAGE_DIAG_ON_BOOT) === '1');
       const savedAltIp = localStorage.getItem(STORAGE_DIAG_ALT_IP);
-      if (savedAltIp) {
+      // Client hébergé : ignorer un ancien fallback émulateur 10.0.2.2.
+      if (savedAltIp && !(isCloudClient() && savedAltIp.includes('10.0.2.2'))) {
         setAltBackendUrl(savedAltIp);
       }
     } catch {
@@ -552,9 +578,10 @@ export default function BackendDiagnostics() {
               </a>
             </div>
             <div className="mt-3 flex flex-col gap-3">
+              {!isCloudClient() && (
               <div className="flex flex-col gap-1">
                 <label className="text-sm text-gray-300">
-                  IP alternative à tester
+                  IP alternative à tester (optionnel)
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -562,22 +589,16 @@ export default function BackendDiagnostics() {
                     className="input input-sm input-bordered flex-1 min-w-0"
                     value={altBackendUrl}
                     onChange={(e) => setAltBackendUrlAndSave((e.currentTarget as HTMLInputElement).value)}
-                    placeholder="http://10.0.2.2:3000"
+                    placeholder="http://192.168.1.10:3000"
                   />
                 </div>
                 <div className="space-y-1">
                   <p className="text-gray-500 text-xs">
-                    Le diagnostic testera les deux URLs: celle configurée et celle-ci.
-                  </p>
-                  <p className="text-blue-400/80 text-xs flex items-start gap-1">
-                    <span className="flex-shrink-0">📱</span>
-                    <span className="break-words">
-                      <strong>10.0.2.2</strong> est l'IP spéciale de l'émulateur Android pour accéder au localhost de la machine hôte.
-                      Les tests avec cette IP échoueront si vous n'êtes pas sur un émulateur Android.
-                    </span>
+                    Si renseignée, le diagnostic testera aussi cette URL (ex. IP LAN). Pas de test automatique 10.0.2.2 hors émulateur Android.
                   </p>
                 </div>
               </div>
+              )}
               <label className="flex items-center gap-3 text-sm text-gray-300">
                 <input
                   type="checkbox"

@@ -182,8 +182,9 @@ export function PackEpisodesSection({
             typeof tmdbId === 'number' && season != null && ep.episode > 0
               ? getEpisodeResumePercent(episodeProgress, watchedSet, season, ep.episode)
               : null;
-          const downloaded =
-            (epKey != null && !!downloadedEpisodesSet?.has(epKey)) || ep.key.kind === 'file';
+          // Un fichier présent dans le pack n'est « téléchargé » que s'il est dans le set
+          // (torrent complet / bibliothèque). Un sparse partiel ne doit pas passer pour prêt.
+          const downloaded = epKey != null && !!downloadedEpisodesSet?.has(epKey);
           const downloadingProgress =
             epKey != null ? downloadingEpisodesMap?.[epKey] : undefined;
           const currentlyDownloading = downloadingProgress !== undefined && !downloaded;
