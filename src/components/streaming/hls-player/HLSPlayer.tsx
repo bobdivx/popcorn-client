@@ -560,7 +560,7 @@ export default function HLSPlayer({
         if (nearSince == null) nearSince = ct;
         else if (ct - nearSince >= 2 && !video.paused) return finish(); // la lecture avance : OK
       }
-      if (now - startedAt > 12000) fallback("aucune progression après 12 s");
+      if (now - startedAt > 30000) fallback("aucune progression après 30 s");
     }, 1000);
     resumeWatchdogCleanupRef.current = finish;
   };

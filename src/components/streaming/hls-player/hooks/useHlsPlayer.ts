@@ -707,11 +707,11 @@ export function useHlsPlayer({
         const hls = new window.Hls({
           // webOS : les workers HLS.js plantent / ne postent jamais → overlay bloquée.
           enableWorker: !tvPlayback,
-          // Playlist EVENT sans ENDLIST = « live » pour hls.js. Un remux plus vite
-          // que le temps réel fait courir le lecteur vers le live edge (sauts de
-          // segments, MSE webOS qui lâche). Forcer le début à 0 s.
-          startPosition: tvPlayback ? 0 : -1,
-          liveSyncDurationCount: tvPlayback ? 8 : 3,
+          // Playlist EVENT sans ENDLIST = « live » pour hls.js. Un transcodage GPU
+          // plus rapide que le temps réel (20-30x) fait courir le lecteur vers le live
+          // edge (saut de segments 0..1 → 22, lecteur bloqué à 0:00). Forcer 0 s partout.
+          startPosition: 0,
+          liveSyncDurationCount: 8,
           liveMaxLatencyDurationCount: Infinity,
           maxLiveSyncPlaybackRate: 1,
           lowLatencyMode: Boolean(isRemoteStream) && !tvPlayback,
@@ -807,7 +807,8 @@ export function useHlsPlayer({
             return;
           }
           restartFromZeroRef.current = seekSeconds <= 0;
-          const seekUrl = buildHlsUrl(true, seekSeconds);
+          // Retour à 0 = lecture progressive normale (pas force_vod sans seek qui bloque en 503).
+          const seekUrl = buildHlsUrl(seekSeconds > 0, seekSeconds);
           if (currentSrcRef.current === seekUrl) {
             restartFromZeroRef.current = false;
             video.currentTime = seekSeconds;
@@ -826,13 +827,12 @@ export function useHlsPlayer({
           setIsLoading(true);
           setPendingSeekPosition(seekSeconds);
           console.log(`[SEEK FLOW] 1️⃣ reloadWithSeek: demande seek à ${seekSeconds}s (${Math.floor(seekSeconds / 60)}:${Math.floor(seekSeconds % 60).toString().padStart(2, '0')}), currentTime actuel: ${video.currentTime}s, pendingSeekRef set à ${seekSeconds}s`);
-          if (restartFromZeroRef.current) {
-            // hls.js partirait du live edge (startPosition -1) si la playlist complète est EVENT.
-            try {
-              restartPrevStartPositionRef.current = hlsRef.current.config.startPosition;
-              hlsRef.current.config.startPosition = 0;
-            } catch (_) {}
-          }
+          // Positionner startPosition sur la cible (seekSeconds ou 0) pour que hls.js
+          // charge directement le bon segment sur playlist EVENT au lieu du live edge ou de 0.
+          try {
+            restartPrevStartPositionRef.current = 0;
+            hlsRef.current.config.startPosition = seekSeconds > 0 ? seekSeconds : 0;
+          } catch (_) {}
           try {
             hlsRef.current.loadSource(seekUrl);
             console.log(`[SEEK FLOW] 2️⃣ loadSource: URL chargée avec seek=${seekSeconds}s`);
