@@ -34,6 +34,16 @@ describe('resolveDisplayMediaTime', () => {
     ).toBe(1801.5);
   });
 
+  it('suit le média sur une image clé juste avant la cible', () => {
+    expect(
+      resolveDisplayMediaTime({
+        mediaCurrentTime: 1790,
+        lastSeekTargetSeconds: 1800,
+        isLoading: false,
+      }),
+    ).toBe(1790);
+  });
+
   it('sans seek : renvoie currentTime', () => {
     expect(resolveDisplayMediaTime({ mediaCurrentTime: 90 })).toBe(90);
   });

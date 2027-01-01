@@ -255,7 +255,7 @@ export default function ServerSettings() {
       setError('');
 
       // Réinitialiser l'URL. Sur client hébergé : pas de fallback 127.0.0.1.
-      // On conserve la session cloud ; seule une session serveur locale pls1 est retirée.
+      // On conserve la session cloud ; une session locale est retirée.
       clearBackendUrl();
       try {
         keepSessionAfterServerChange();

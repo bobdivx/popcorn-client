@@ -242,27 +242,10 @@ export default function Navbar() {
 
   const loadUser = async () => {
     if (!serverApi.isAuthenticated()) {
-      // Session vraiment absente : afficher Connexion. Sinon conserver l'utilisateur en cache.
-      if (!TokenManager.getCloudAccessToken() && !TokenManager.getUser?.()?.id) {
-        setUser(null);
-      } else {
-        try {
-          const cached = TokenManager.getUser?.();
-          if (cached?.id) {
-            setUser({
-              id: cached.id,
-              email: cached.email || '',
-              display_name: cached.display_name ?? null,
-            });
-          }
-        } catch {
-          // ignore
-        }
-      }
+      setUser(null);
       setLoading(false);
       return;
     }
-
     try {
       const response = await serverApi.getMe();
       if (response.success && response.data) setUser(response.data);

@@ -17,11 +17,12 @@ export type PreserveSessionDeps = {
   getUser: () => { id?: string } | null;
   /** Optionnel : resync l'utilisateur cloud vers le nouveau serveur. */
   syncCloudUser?: () => void | Promise<void>;
+  clearLocalSession?: () => void;
 };
 
 /**
  * Après un changement d'URL backend :
- * - retire uniquement la session locale `pls1.` (liée à l'ancien serveur) ;
+ * - conserve la session cloud ; retire la session locale `pls1.` (liée à l'ancien serveur) ;
  * - ré-aligne access_token sur le token cloud s'il existe ;
  * - conserve popcorn_user.
  * Retourne true si une identité cloud (ou utilisateur) reste utilisable.
@@ -37,12 +38,35 @@ export function preserveSessionOnServerChange(deps?: Partial<PreserveSessionDeps
 
   const cloudAccess = getCloudAccessToken();
   const cloudRefresh = getCloudRefreshToken();
-  if (cloudAccess && cloudRefresh && deps?.saveTokens) {
+
+  if (typeof window !== 'undefined') {
+    void import('../dashboard-cache.js').then((m) => m.clearDashboardCache()).catch(() => {});
+  }
+
+  if (!cloudAccess) {
+    // Session locale liée à l'ancien serveur : ne pas la transmettre au nouveau.
+    if (deps?.clearLocalSession) {
+      deps.clearLocalSession();
+    } else if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('popcorn_user');
+        window.dispatchEvent(new Event('popcorn-auth-changed'));
+      } catch {
+        // ignore
+      }
+    }
+    return false;
+  }
+
+  if (cloudRefresh && deps?.saveTokens) {
     deps.saveTokens(cloudAccess, cloudRefresh);
-  } else if (cloudAccess && cloudRefresh && typeof window !== 'undefined') {
+  } else if (typeof window !== 'undefined') {
     try {
       localStorage.setItem('access_token', cloudAccess);
-      localStorage.setItem('refresh_token', cloudRefresh);
+      if (cloudRefresh) localStorage.setItem('refresh_token', cloudRefresh);
+      else localStorage.removeItem('refresh_token');
       window.dispatchEvent(new Event('popcorn-auth-changed'));
     } catch {
       // ignore

@@ -53,9 +53,9 @@ export function resolveDisplayMediaTime(input: DisplayMediaTimeInput): number {
     return Math.max(last, last + deltaFromWindow);
   }
 
-  // Après settle : si currentTime a rejoint la cible (±2 s), suivre le média.
-  if (Math.abs(media - last) <= 2) return media;
+  // Chronologie absolue : suivre le média, y compris juste avant la cible (image clé).
+  if (media >= last - 15) return media;
 
-  // Sinon garder le max (évite de redescendre à 0 après un seek réussi).
+  // Sinon garder la cible (évite de redescendre à 0 après un seek réussi).
   return Math.max(media, last);
 }

@@ -12,6 +12,7 @@ import { isBlockedApiUrl } from '../../distribution.js';
 // Utiliser la version client compatible navigateur pour JWT
 import { generateAccessToken, generateRefreshToken } from '../../auth/jwt-client.js';
 import { TokenManager } from '../storage.js';
+import { isConfiguredBackendRequest } from '../../backend-auth-origin.js';
 import { dispatchSessionExpiredOnce, shouldForceReloginOn401 } from '../server-auth-recovery.js';
 import { markAllSwrStale, swrPolicyFor, swrRequest } from './swrCache.js';
 import { blockedModuleCapability, moduleApiCapability, moduleNotInstalledCapability } from '../../module-errors.js';
@@ -409,7 +410,11 @@ export class ServerApiClientBase {
 
     // Identite utilisateur : toujours envoyer X-User-ID quand on le connait, sauf si l'appelant
     // l'a deja fourni (ex. bibliotheque d'un ami). Plusieurs routes serveur le rendent obligatoire.
-    if (typeof window !== 'undefined' && !(headers as Record<string, string>)['X-User-ID']) {
+    if (
+      typeof window !== 'undefined' &&
+      !Object.keys(headers as Record<string, string>).some((key) => key.toLowerCase() === 'x-user-id') &&
+      (!baseUrlOverride || isConfiguredBackendRequest(url, this.getBackendBaseUrl()))
+    ) {
       const uid = this.getCurrentUserId();
       if (uid) (headers as Record<string, string>)['X-User-ID'] = uid;
     }

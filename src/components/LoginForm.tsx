@@ -8,7 +8,7 @@ import { isTauri } from '../lib/utils/tauri';
 import { isTVPlatform } from '../lib/utils/device-detection';
 import PocketIdButton from './PocketIdButton';
 import { initNativeSsoListener, takeSsoReturn } from '../lib/auth/native-sso';
-import { hasBackendUrl, hasDeploymentBackend } from '../lib/backend-config.js';
+import { hasBackendUrl, hasDeploymentBackend, hasNetworkBackend } from '../lib/backend-config.js';
 import { applyCloudBackendUrlIfUsable } from '../lib/cloud-backend-restore.js';
 import { getUserConfig } from '../lib/api/popcorn-web.js';
 import GuestMagicLink from './auth/GuestMagicLink';
@@ -181,7 +181,7 @@ export default function LoginForm() {
       redirectTo('/setup?sso_done=1');
       return;
     }
-    if (!hasBackendUrl() && !hasDeploymentBackend()) {
+    if (!hasBackendUrl() && !hasDeploymentBackend() && !hasNetworkBackend()) {
       redirectTo('/settings/server');
       return;
     }

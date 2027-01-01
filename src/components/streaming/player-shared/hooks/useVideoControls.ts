@@ -396,7 +396,6 @@ export function useVideoControls({
       const clamped = durationValue
         ? Math.max(0, Math.min(durationValue, targetTime))
         : Math.max(0, targetTime);
-      lastSeekTargetRef.current = clamped;
       const shouldResume = !video.paused && !userPausedRef.current;
       const resumeIfNeeded = () => {
         if (!shouldResume) return;
@@ -405,6 +404,7 @@ export function useVideoControls({
       };
       const buffered = video.buffered;
       if (!canUseSeekReload) {
+        lastSeekTargetRef.current = null;
         emitPlaybackStep('seek_native', { position: clamped });
         video.currentTime = Math.min(clamped, mediaDuration > 0 ? mediaDuration : clamped);
         resumeIfNeeded();
@@ -413,6 +413,7 @@ export function useVideoControls({
       // « Reprendre depuis le début » : toujours via reloadWithSeek(0) (même pendant isLoading) —
       // il fait un seek natif si la playlist démarre à 0, sinon recharge la playlist complète.
       if (reloadWithSeek && clamped <= RESTART_TARGET_EPSILON_SEC) {
+        lastSeekTargetRef.current = null;
         emitPlaybackStep('seek_reload', { position: 0 });
         userPausedRef.current = false;
         reloadWithSeek(0);
@@ -430,11 +431,13 @@ export function useVideoControls({
           marginSec: SEEK_RELOAD_BUFFER_MARGIN_SEC,
         })
       ) {
+        lastSeekTargetRef.current = clamped;
         emitPlaybackStep('seek_reload', { position: clamped });
         reloadWithSeek(clamped);
         return;
       }
       if (isLoading) return;
+      lastSeekTargetRef.current = null;
       emitPlaybackStep('seek_native', { position: clamped });
       video.currentTime = clamped;
       resumeIfNeeded();
@@ -481,6 +484,14 @@ export function useVideoControls({
   })();
   if (pendingSeekPosition > 0) {
     lastSeekTargetRef.current = pendingSeekPosition;
+  } else if (
+    !isLoading &&
+    lastSeekTargetRef.current != null &&
+    Number.isFinite(currentTime) &&
+    currentTime >= lastSeekTargetRef.current - 15
+  ) {
+    // Le média est revenu sur la chronologie absolue : suivre de nouveau son temps réel.
+    lastSeekTargetRef.current = null;
   }
   const displayCurrentTime = resolveDisplayMediaTime({
     mediaCurrentTime: currentTime,

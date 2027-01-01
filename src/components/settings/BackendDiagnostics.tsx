@@ -6,6 +6,7 @@ import { validateInvitationCloud, getPopcornWebApiUrl } from '../../lib/api/popc
 import { useI18n } from '../../lib/i18n/useI18n';
 import { isCloudClient } from '../../lib/client-origin';
 import { TokenManager } from '../../lib/client/storage';
+import { isConfiguredBackendRequest } from '../../lib/backend-auth-origin';
 
 type Row = {
   name: string;
@@ -163,10 +164,13 @@ export default function BackendDiagnostics() {
         
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         try {
-          const token = TokenManager.getServerAuthToken();
-          if (token) headers.Authorization = `Bearer ${token}`;
-          const uid = envInfo.userId;
-          if (uid) headers['X-User-ID'] = uid;
+          // Les autres adresses de diagnostic sont testées sans identifiants.
+          if (isConfiguredBackendRequest(url, getBackendUrl())) {
+            const token = TokenManager.getServerAuthToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const uid = envInfo.userId;
+            if (uid) headers['X-User-ID'] = uid;
+          }
         } catch {
           // ignore
         }

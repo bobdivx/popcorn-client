@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
 import { serverApi } from '../lib/client/server-api';
-import { hasBackendUrl } from '../lib/backend-config.js';
+import { hasBackendUrl, hasNetworkBackend } from '../lib/backend-config.js';
 import { updateChecker } from '../lib/services/update-checker.js';
 import { redirectTo, normalizePath } from '../lib/utils/navigation.js';
 import { ensureRuntimeConfig, setBackendUrl, hasDeploymentBackend, isDemoLibraryBackendUrl } from '../lib/backend-config.js';
@@ -189,9 +189,12 @@ export default function ServerConnectionCheck() {
             return;
           }
           // Compte connecté sans serveur mémorisé : onboarding clair (pas de fallback 127.0.0.1).
-          setIsVisible(false);
-          redirectTo(SERVER_SETTINGS_PATH);
-          return;
+          // Les plateformes qui utilisent un backend par défaut (webOS, local) continuent avec celui-ci.
+          if (!hasDeploymentBackend() && !hasNetworkBackend()) {
+            setIsVisible(false);
+            redirectTo(SERVER_SETTINGS_PATH);
+            return;
+          }
         }
       } catch (error) {
         // Si hasBackendUrl() plante (localStorage inaccessible), rediriger vers setup

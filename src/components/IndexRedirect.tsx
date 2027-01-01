@@ -540,7 +540,7 @@ export default function IndexRedirect() {
             setLoading(false);
             return;
           }
-          if (hasCloudAuth || serverApi.isAuthenticated()) {
+          if ((hasCloudAuth || serverApi.isAuthenticated()) && !hasNetworkBackend()) {
             console.log('[IndexRedirect] Compte connecté sans serveur → /settings/server');
             goTo('/settings/server');
             setLoading(false);

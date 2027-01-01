@@ -33,13 +33,18 @@ describe('preserveSessionOnServerChange', () => {
     expect(ok).toBe(true);
   });
 
-  it('reste vrai si seul l’utilisateur cloud est encore là', () => {
+  it('déconnecte un utilisateur local qui change de serveur', () => {
+    let localCleared = false;
     const ok = preserveSessionOnServerChange({
+      clearLocalSession: () => {
+        localCleared = true;
+      },
       clearServerSessionToken: () => {},
       getCloudAccessToken: () => null,
       getCloudRefreshToken: () => null,
       getUser: () => ({ id: 'u1' }),
     });
-    expect(ok).toBe(true);
+    expect(localCleared).toBe(true);
+    expect(ok).toBe(false);
   });
 });
