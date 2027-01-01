@@ -445,9 +445,14 @@ export default function HLSPlayer({
   const [tvResumedAt, setTvResumedAt] = useState<number | null>(null);
   useEffect(() => {
     tvResumeTargetRef.current = null;
-    tvResumeAppliedRef.current = false;
-    setTvResumedAt(null);
-    if (startFromBeginning) return;
+    const directResumed =
+      !startFromBeginning &&
+      typeof initialSeekSeconds === 'number' &&
+      Number.isFinite(initialSeekSeconds) &&
+      initialSeekSeconds > 5;
+    tvResumeAppliedRef.current = directResumed;
+    setTvResumedAt(directResumed ? Math.floor(initialSeekSeconds!) : null);
+    if (startFromBeginning || directResumed) return;
     let cancelled = false;
     void resolveResumeSeconds({
       torrentId,

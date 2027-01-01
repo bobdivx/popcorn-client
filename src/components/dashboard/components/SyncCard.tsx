@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { serverApi } from '../../../lib/client/server-api';
+import { isServerAdmin } from '../../../lib/streaming/mediaToken';
 import { useI18n } from '../../../lib/i18n/useI18n';
 import type { Indexer } from '../../../lib/client/server-api/types';
 
@@ -14,6 +15,9 @@ export function SyncCard({ type = 'all' }: SyncCardProps) {
 
   const syncIndexersToBackend = async () => {
     try {
+      if (!(await isServerAdmin().catch(() => false))) {
+        return;
+      }
       // Récupérer tous les indexers activés depuis la DB locale
       const response = await serverApi.getIndexers();
       if (!response.success || !response.data) {

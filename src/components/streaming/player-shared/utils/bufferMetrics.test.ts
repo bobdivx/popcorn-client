@@ -142,8 +142,8 @@ describe('nextBufferingOverlayVisible', () => {
   });
 
   it('ne se masque qu’au-dessus du seuil hide', () => {
-    expect(nextBufferingOverlayVisible(true, 4, idle)).toBe(true);
-    expect(nextBufferingOverlayVisible(true, 8, idle)).toBe(false);
+    expect(nextBufferingOverlayVisible(true, 2.5, idle)).toBe(true);
+    expect(nextBufferingOverlayVisible(true, 3, idle)).toBe(false);
   });
 
   it('ne revient que si waiting et buffer vraiment bas', () => {
