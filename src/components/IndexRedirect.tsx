@@ -12,7 +12,6 @@ import {
   hasDeploymentBackend,
   hasBackendUrl,
   isDemoLibraryBackendUrl,
-  isUsableCloudBackendUrl,
   getStoredBackendUrlToVerify,
   probeBackendReachable,
   forgetUnreachableBackend,
@@ -32,6 +31,8 @@ import ServerUnreachableScreen from './ServerUnreachableScreen';
 import { initNativeSsoListener } from '../lib/auth/native-sso';
 import { getCloudDevices, getUserConfig } from '../lib/api/popcorn-web';
 import { shouldForceLogin, shouldRetryUnreachable } from '../lib/boot/background-boot';
+import { applyCloudBackendUrlIfUsable } from '../lib/cloud-backend-restore';
+import { preserveSessionOnServerChange } from '../lib/client/preserve-session-on-server-change';
 import { isTVPlatform, isWebOSTV } from '../lib/utils/device-detection';
 import {
   STORAGE_INTRO_SESSION,
@@ -491,7 +492,17 @@ export default function IndexRedirect() {
         const runtime = await ensureRuntimeConfig();
         if (runtime?.urlChanged) {
           try {
-            serverApi.logout();
+            preserveSessionOnServerChange({
+              saveTokens: (a, r) => {
+                try {
+                  localStorage.setItem('access_token', a);
+                  localStorage.setItem('refresh_token', r);
+                  window.dispatchEvent(new Event('popcorn-auth-changed'));
+                } catch {
+                  // ignore
+                }
+              },
+            });
           } catch {
             // ignore
           }
@@ -501,28 +512,15 @@ export default function IndexRedirect() {
             const cloudConfig = await getUserConfig();
             if (cloudConfig?.backendUrl?.trim()) {
               const url = cloudConfig.backendUrl.trim().replace(/\/$/, '');
-              try {
-                const cloudHost = new URL(url).hostname;
-                if (isDemoLibraryBackendUrl(url)) {
-                  // Compte de démonstration (ex. revue Google Play) : bibliothèque de démo intégrée.
-                  setBackendUrl(url);
-                  goToClassic('/dashboard');
-                  setLoading(false);
-                  return;
-                }
-                // Web : seulement si le serveur est sur le même domaine que la page. Apps natives
-                // (Tauri Android / desktop, webOS en file://) : l'origine (tauri.localhost, file://)
-                // n'est jamais celle du serveur → appliquer l'URL du compte si elle est utilisable ici.
-                const isNativeApp = isTauri() || window.location.protocol === 'file:';
-                if (
-                  cloudHost === window.location.hostname ||
-                  (isNativeApp && !hasBackendUrl() && isUsableCloudBackendUrl(url))
-                ) {
-                  setBackendUrl(url);
-                }
-              } catch {
-                // URL cloud invalide, ignorer
+              if (isDemoLibraryBackendUrl(url)) {
+                // Compte de démonstration (ex. revue Google Play) : bibliothèque de démo intégrée.
+                setBackendUrl(url);
+                goToClassic('/dashboard');
+                setLoading(false);
+                return;
               }
+              // Client hébergé / natif / même hôte : découvrir et mémoriser le serveur du compte.
+              applyCloudBackendUrlIfUsable(cloudConfig);
             }
           } catch {
             // ignore (utilisateur non connecté au cloud ou CORS)
@@ -533,11 +531,18 @@ export default function IndexRedirect() {
         // session) → assistant d'appairage (QR / code provisoire) tout de suite, sans aucun appel
         // serveur. Sinon l'URL par défaut (10.0.2.2:3000 sur Android) était testée 10 fois (~1,5 à 4,5 min).
         // Même règle que ServerConnectionCheck (qui laisse « / » à ce composant).
+        // Compte cloud sans serveur mémorisé : onboarding clair vers la config serveur.
         if (!hasBackendUrl() && !hasDeploymentBackend()) {
           const hasCloudAuth = !!TokenManager.getCloudAccessToken?.();
           if (!hasCloudAuth && !serverApi.isAuthenticated()) {
             console.log('[IndexRedirect] Aucune URL serveur configurée → /setup (appairage)');
             goTo('/setup');
+            setLoading(false);
+            return;
+          }
+          if ((hasCloudAuth || serverApi.isAuthenticated()) && !hasNetworkBackend()) {
+            console.log('[IndexRedirect] Compte connecté sans serveur → /settings/server');
+            goTo('/settings/server');
             setLoading(false);
             return;
           }

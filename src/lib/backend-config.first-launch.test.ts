@@ -69,6 +69,21 @@ describe('défaut backend deviné', () => {
     expect(getBackendUrl()).toBe('http://127.0.0.1:3000');
   });
 
+  it('client hébergé sans URL : pas de fallback 127.0.0.1 / 10.0.2.2', () => {
+    setUA(DESKTOP_UA);
+    Object.defineProperty(window, 'location', {
+      value: {
+        hostname: 'client-popcornn.jeser.app',
+        protocol: 'https:',
+        origin: 'https://client-popcornn.jeser.app',
+        href: 'https://client-popcornn.jeser.app/',
+      },
+      configurable: true,
+    });
+    expect(canGuessDefaultBackend()).toBe(false);
+    expect(getBackendUrl()).toBe('');
+  });
+
   it('client Docker sur IP LAN : défaut 127.0.0.1, pas le même hôte', () => {
     setUA(DESKTOP_UA);
     Object.defineProperty(window, 'location', {

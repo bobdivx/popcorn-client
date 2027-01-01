@@ -27,15 +27,25 @@ describe('getNetworkPlaybackProfile', () => {
     expect(p.startLevel).toBe(-1);
   });
 
-  it('4G : 720p, buffer court, startLevel 0', () => {
+  it('4G cellulaire explicite : 720p, buffer court, startLevel 0', () => {
     vi.stubGlobal('navigator', {
-      connection: { effectiveType: '4g', downlink: 4, saveData: false },
+      connection: { type: 'cellular', effectiveType: '4g', downlink: 4, saveData: false },
     });
     const p = getNetworkPlaybackProfile(false, { isTv: false });
     expect(p.effectiveType).toBe('4g');
     expect(p.suggestedMaxHeight).toBe(720);
     expect(p.startLevel).toBe(0);
     expect(p.maxBufferLength).toBe(32);
+  });
+
+  it('effectiveType=4g sans type cellulaire (desktop) : qualité auto', () => {
+    vi.stubGlobal('navigator', {
+      connection: { effectiveType: '4g', downlink: 4, saveData: false },
+    });
+    const p = getNetworkPlaybackProfile(false, { isTv: false });
+    expect(p.effectiveType).toBe('wifi');
+    expect(p.suggestedMaxHeight).toBeNull();
+    expect(p.startLevel).toBe(-1);
   });
 
   it('Wi‑Fi : pas de plafond de hauteur', () => {
@@ -63,15 +73,15 @@ describe('getNetworkPlaybackProfile', () => {
       connection: { effectiveType: '4g', downlink: 8, saveData: false },
     });
     const p = getNetworkPlaybackProfile(false, { isTv: true });
-    expect(p.effectiveType).toBe('4g');
+    expect(p.effectiveType).toBe('wifi');
     expect(p.suggestedMaxHeight).toBeNull();
     expect(p.startLevel).toBe(0);
     expect(p.maxBufferLength).toBeLessThanOrEqual(24);
   });
 
-  it('TV en 3G réel : garde le plafond bas', () => {
+  it('TV en 3G cellulaire réel : garde le plafond bas', () => {
     vi.stubGlobal('navigator', {
-      connection: { effectiveType: '3g', downlink: 1, saveData: false },
+      connection: { type: 'cellular', effectiveType: '3g', downlink: 1, saveData: false },
     });
     const p = getNetworkPlaybackProfile(false, { isTv: true });
     expect(p.suggestedMaxHeight).toBe(480);

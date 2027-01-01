@@ -12,6 +12,7 @@ import { isBlockedApiUrl } from '../../distribution.js';
 // Utiliser la version client compatible navigateur pour JWT
 import { generateAccessToken, generateRefreshToken } from '../../auth/jwt-client.js';
 import { TokenManager } from '../storage.js';
+import { isConfiguredBackendRequest } from '../../backend-auth-origin.js';
 import { dispatchSessionExpiredOnce, shouldForceReloginOn401 } from '../server-auth-recovery.js';
 import { markAllSwrStale, swrPolicyFor, swrRequest } from './swrCache.js';
 import { blockedModuleCapability, moduleApiCapability, moduleNotInstalledCapability } from '../../module-errors.js';
@@ -407,6 +408,17 @@ export class ServerApiClientBase {
       if (serverToken) (headers as Record<string, string>).Authorization = `Bearer ${serverToken}`;
     }
 
+    // Identite utilisateur : toujours envoyer X-User-ID quand on le connait, sauf si l'appelant
+    // l'a deja fourni (ex. bibliotheque d'un ami). Plusieurs routes serveur le rendent obligatoire.
+    if (
+      typeof window !== 'undefined' &&
+      !Object.keys(headers as Record<string, string>).some((key) => key.toLowerCase() === 'x-user-id') &&
+      (!baseUrlOverride || isConfiguredBackendRequest(url, this.getBackendBaseUrl()))
+    ) {
+      const uid = this.getCurrentUserId();
+      if (uid) (headers as Record<string, string>)['X-User-ID'] = uid;
+    }
+
     // Identite client (version + plateforme) pour le gate min-client-version serveur.
     if (typeof window !== 'undefined') {
       try {
@@ -771,7 +783,14 @@ export class ServerApiClientBase {
 
   isAuthenticated(): boolean {
     if (typeof window !== 'undefined') this.loadTokens();
-    return !!this.accessToken;
+    // Token cloud / session serveur : suffisent pour l'UI et les appels backendRequest
+    // (getServerAuthToken). Ne pas se fier uniquement au JWT local access_token.
+    if (this.accessToken) return true;
+    if (typeof window !== 'undefined') {
+      if (TokenManager.getCloudAccessToken()) return true;
+      if (TokenManager.getServerSessionToken()) return true;
+    }
+    return false;
   }
 
   getAccessToken(): string | null {

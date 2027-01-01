@@ -13,6 +13,7 @@ import { PROGRESS_POLL_INTERVAL_MS } from '../../utils/constants';
 import { resolveDownloadTypeHeader } from '../../utils/resolveDownloadTypeHeader';
 import type { PlayHandlerContext } from './types';
 import { buildIndexerOrigin } from '../../../../../lib/torrents/indexerOrigin';
+import { torrentHasLocalPlayableBytes } from '../../../../../lib/torrents/episodeDownloadState';
 
 function isTorrentCheckingState(state: string | null | undefined): boolean {
   const s = (state || '').toLowerCase();
@@ -26,10 +27,8 @@ function torrentHasLocalBytes(stats: {
   downloaded_bytes?: number;
 } | null | undefined): boolean {
   if (!stats) return false;
-  if (stats.files_available === true) return true;
   if ((stats.downloaded_bytes ?? 0) > 256 * 1024) return true;
-  if ((stats.progress ?? 0) > 0.005) return true;
-  return false;
+  return torrentHasLocalPlayableBytes(stats);
 }
 
 /** En mode stream-torrent, attend que le flux soit prêt (déclencheur côté backend) avant d'ouvrir le lecteur. */

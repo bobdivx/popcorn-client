@@ -242,13 +242,23 @@ export default function Navbar() {
 
   const loadUser = async () => {
     if (!serverApi.isAuthenticated()) {
+      setUser(null);
       setLoading(false);
       return;
     }
-
     try {
       const response = await serverApi.getMe();
       if (response.success && response.data) setUser(response.data);
+      else {
+        const cached = TokenManager.getUser?.();
+        if (cached?.id) {
+          setUser({
+            id: cached.id,
+            email: cached.email || '',
+            display_name: cached.display_name ?? null,
+          });
+        }
+      }
     } catch (error) {
       if (error && typeof error === 'object' && 'error' in error && (error as any).error !== 'Unauthorized') {
         console.error("Erreur lors du chargement de l'utilisateur:", error);

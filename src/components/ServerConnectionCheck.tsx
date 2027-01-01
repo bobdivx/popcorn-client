@@ -6,13 +6,15 @@
 
 import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
 import { serverApi } from '../lib/client/server-api';
-import { hasBackendUrl } from '../lib/backend-config.js';
+import { hasBackendUrl, hasNetworkBackend } from '../lib/backend-config.js';
 import { updateChecker } from '../lib/services/update-checker.js';
 import { redirectTo, normalizePath } from '../lib/utils/navigation.js';
 import { ensureRuntimeConfig, setBackendUrl, hasDeploymentBackend, isDemoLibraryBackendUrl } from '../lib/backend-config.js';
 import { getCloudDevices, getUserConfig } from '../lib/api/popcorn-web.js';
 import { shouldForceLogin, shouldRetryUnreachable } from '../lib/boot/background-boot';
 import { TokenManager } from '../lib/client/storage.js';
+import { applyCloudBackendUrlIfUsable } from '../lib/cloud-backend-restore.js';
+import { preserveSessionOnServerChange } from '../lib/client/preserve-session-on-server-change.js';
 import { FullScreenLoadingOverlay } from './ui/design-system';
 import { useI18n } from '../lib/i18n/useI18n';
 import { holdPageLoader, releasePageLoader } from '../lib/boot/pageLoader';
@@ -75,36 +77,36 @@ export default function ServerConnectionCheck() {
       // pour éviter d'envoyer d'anciens tokens au nouveau backend
       if (runtimeResult?.urlChanged) {
         try {
-          serverApi.logout();
+          preserveSessionOnServerChange({
+            saveTokens: (a, r) => {
+              try {
+                localStorage.setItem('access_token', a);
+                localStorage.setItem('refresh_token', r);
+                window.dispatchEvent(new Event('popcorn-auth-changed'));
+              } catch {
+                // ignore
+              }
+            },
+          });
         } catch {
           // ignore
         }
       }
 
-      // Restaurer l'URL backend depuis la config cloud uniquement si :
-      // 1) ce déploiement n'a pas fixé son propre backend (env, config.json, même origine), ET
-      // 2) l'URL cloud est sur le même domaine que la page (on n'applique jamais une URL "étrangère"
-      //    pour éviter le mélange avec le backend d'un ami).
+      // Restaurer l'URL backend depuis la config cloud (client hébergé, natif, même hôte…).
       if (!hasDeploymentBackend()) {
         try {
           const cloudConfig = await getUserConfig();
           if (cloudConfig?.backendUrl?.trim()) {
             const url = cloudConfig.backendUrl.trim().replace(/\/$/, '');
-            try {
-              const cloudHost = new URL(url).hostname;
-              if (isDemoLibraryBackendUrl(url)) {
-                // Compte de démonstration (ex. revue Google Play) : bibliothèque de démo intégrée,
-                // aucun serveur contacté. Recharger pour que toute l'app passe en mode démo.
-                setBackendUrl(url);
-                window.location.reload();
-                return;
-              }
-              if (cloudHost === window.location.hostname) {
-                setBackendUrl(url);
-              }
-            } catch {
-              // URL cloud invalide, ignorer
+            if (isDemoLibraryBackendUrl(url)) {
+              // Compte de démonstration (ex. revue Google Play) : bibliothèque de démo intégrée,
+              // aucun serveur contacté. Recharger pour que toute l'app passe en mode démo.
+              setBackendUrl(url);
+              window.location.reload();
+              return;
             }
+            applyCloudBackendUrlIfUsable(cloudConfig);
           }
         } catch {
           // ignore (utilisateur non connecté au cloud ou CORS)
@@ -186,7 +188,13 @@ export default function ServerConnectionCheck() {
             redirectTo('/setup');
             return;
           }
-          // Utilisateur authentifié : continuer sans rediriger (getBackendUrl() utilisera l’URL par défaut)
+          // Compte connecté sans serveur mémorisé : onboarding clair (pas de fallback 127.0.0.1).
+          // Les plateformes qui utilisent un backend par défaut (webOS, local) continuent avec celui-ci.
+          if (!hasDeploymentBackend() && !hasNetworkBackend()) {
+            setIsVisible(false);
+            redirectTo(SERVER_SETTINGS_PATH);
+            return;
+          }
         }
       } catch (error) {
         // Si hasBackendUrl() plante (localStorage inaccessible), rediriger vers setup

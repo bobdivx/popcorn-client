@@ -12,6 +12,7 @@ import {
   getBufferAheadSeconds,
   getBufferedTimelinePercent,
 } from '../utils/bufferMetrics';
+import { resolveDisplayMediaTime } from '../../../../lib/streaming/resolveDisplayMediaTime';
 
 interface UseVideoControlsProps {
   videoRef: { current: HTMLVideoElement | null };
@@ -59,6 +60,8 @@ export function useVideoControls({
   const hasTriedUnmuteOnTVRef = useRef<boolean>(false);
   const isLoadingRef = useRef(isLoading);
   isLoadingRef.current = isLoading;
+  /** Dernière cible de seek (reload ou natif) pour corriger un currentTime relatif HLS EVENT. */
+  const lastSeekTargetRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (hlsDuration && hlsDuration > 0 && isFinite(hlsDuration)) {
@@ -401,6 +404,7 @@ export function useVideoControls({
       };
       const buffered = video.buffered;
       if (!canUseSeekReload) {
+        lastSeekTargetRef.current = null;
         emitPlaybackStep('seek_native', { position: clamped });
         video.currentTime = Math.min(clamped, mediaDuration > 0 ? mediaDuration : clamped);
         resumeIfNeeded();
@@ -409,6 +413,7 @@ export function useVideoControls({
       // « Reprendre depuis le début » : toujours via reloadWithSeek(0) (même pendant isLoading) —
       // il fait un seek natif si la playlist démarre à 0, sinon recharge la playlist complète.
       if (reloadWithSeek && clamped <= RESTART_TARGET_EPSILON_SEC) {
+        lastSeekTargetRef.current = null;
         emitPlaybackStep('seek_reload', { position: 0 });
         userPausedRef.current = false;
         reloadWithSeek(0);
@@ -426,11 +431,13 @@ export function useVideoControls({
           marginSec: SEEK_RELOAD_BUFFER_MARGIN_SEC,
         })
       ) {
+        lastSeekTargetRef.current = clamped;
         emitPlaybackStep('seek_reload', { position: clamped });
         reloadWithSeek(clamped);
         return;
       }
       if (isLoading) return;
+      lastSeekTargetRef.current = null;
       emitPlaybackStep('seek_native', { position: clamped });
       video.currentTime = clamped;
       resumeIfNeeded();
@@ -466,7 +473,33 @@ export function useVideoControls({
     video.muted = !video.muted;
   };
 
-  const displayCurrentTime = pendingSeekPosition > 0 && isLoading ? pendingSeekPosition : currentTime;
+  const seekableStart = (() => {
+    try {
+      const video = videoRef.current;
+      if (!video?.seekable || video.seekable.length === 0) return null;
+      return video.seekable.start(0);
+    } catch {
+      return null;
+    }
+  })();
+  if (pendingSeekPosition > 0) {
+    lastSeekTargetRef.current = pendingSeekPosition;
+  } else if (
+    !isLoading &&
+    lastSeekTargetRef.current != null &&
+    Number.isFinite(currentTime) &&
+    currentTime >= lastSeekTargetRef.current - 15
+  ) {
+    // Le média est revenu sur la chronologie absolue : suivre de nouveau son temps réel.
+    lastSeekTargetRef.current = null;
+  }
+  const displayCurrentTime = resolveDisplayMediaTime({
+    mediaCurrentTime: currentTime,
+    pendingSeekSeconds: pendingSeekPosition,
+    lastSeekTargetSeconds: lastSeekTargetRef.current,
+    seekableStart,
+    isLoading,
+  });
 
   /** Affiche les contrôles et programme le masquage (desktop/mobile). Sur TV, no-op timer (TV hook). */
   const revealControls = useCallback(() => {

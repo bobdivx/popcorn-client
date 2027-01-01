@@ -73,6 +73,7 @@ import {
   candidatesExcluding3DUnlessAllowed,
   filter3DTorrentsIfDisabled,
 } from '../../../lib/torrents/is3dTorrent';
+import { isTorrentFullyDownloaded } from '../../../lib/torrents/episodeDownloadState';
 import { getMediaDisplayTitle } from './utils/mediaDisplayTitle';
 import { resolveDownloadTypeHeader } from './utils/resolveDownloadTypeHeader';
 import { resolveSeriesFolderPath } from './utils/resolveSeriesFolderPath';
@@ -1379,11 +1380,7 @@ export default function MediaDetailPage({
     [activeTorrent, setPlayStatus, setProgressMessage, setErrorMessage, addNotification, loadVideoFiles, setVideoFiles, setSelectedFile, setIsPlaying, setShowInfo, stopProgressPolling]
   );
 
-  const isDownloadComplete = !!torrentStats && (
-    torrentStats.state === 'completed' ||
-    torrentStats.state === 'seeding' ||
-    torrentStats.files_available === true
-  );
+  const isDownloadComplete = isTorrentFullyDownloaded(torrentStats);
   const isTorrentChecking =
     torrentStats?.state === 'checking' ||
     (typeof torrentStats?.state === 'string' && torrentStats.state.toLowerCase() === 'initializing');
@@ -2028,14 +2025,16 @@ export default function MediaDetailPage({
         const downloadingMap: Record<string, number> = {};
         const accountBlockedMap: Record<string, string> = {};
         // 2. Analyser les torrents (complétés ou en cours)
+        // files_available seul ≠ téléchargé : fichiers sparses / partiels ne sont pas « prêts ».
         for (const t of allTorrents) {
-          const isCompleted =
-            t.state === 'completed' || t.state === 'seeding' || t.files_available === true;
+          const isCompleted = isTorrentFullyDownloaded(t);
           const isDownloading =
-            t.state === 'downloading' ||
-            t.state === 'queued' ||
-            t.state === 'checking' ||
-            (t.state === 'active' && (t.progress ?? 0) < 0.99);
+            !isCompleted &&
+            (t.state === 'downloading' ||
+              t.state === 'queued' ||
+              t.state === 'checking' ||
+              t.files_available === true ||
+              (t.state === 'active' && (t.progress ?? 0) < 0.99));
 
           if (t.name) {
             // Matching prioritaire: ID TMDB quand disponible.
@@ -2077,12 +2076,11 @@ export default function MediaDetailPage({
             }
           }
         }
-        // Fallback final : entrée bibliothèque / route (props), pas le torrent épisode sélectionné.
-        if (torrent.infoHash && torrent.name) {
+        // Fallback final : entrée bibliothèque / route (props), seulement si vraiment complète.
+        if (torrent.infoHash && torrent.name && isTorrentFullyDownloaded(torrentStats || torrent)) {
           const currentSe = parseSE(torrent.name);
           if (currentSe) {
             const currentKey = `${currentSe.s}:${currentSe.e}`;
-            // On ne l'ajoute que s'il n'est pas déjà détecté comme complété (pour éviter les doublons dans le set)
             if (!episodesSet.has(currentKey)) {
               episodesSet.add(currentKey);
             }

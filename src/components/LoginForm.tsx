@@ -8,7 +8,9 @@ import { isTauri } from '../lib/utils/tauri';
 import { isTVPlatform } from '../lib/utils/device-detection';
 import PocketIdButton from './PocketIdButton';
 import { initNativeSsoListener, takeSsoReturn } from '../lib/auth/native-sso';
-import { hasBackendUrl, hasDeploymentBackend } from '../lib/backend-config.js';
+import { hasBackendUrl, hasDeploymentBackend, hasNetworkBackend } from '../lib/backend-config.js';
+import { applyCloudBackendUrlIfUsable } from '../lib/cloud-backend-restore.js';
+import { getUserConfig } from '../lib/api/popcorn-web.js';
 import GuestMagicLink from './auth/GuestMagicLink';
 
 /**
@@ -79,13 +81,7 @@ export default function LoginForm() {
           return;
         }
         void registerDeviceIfPossible();
-        // App native, premier lancement (aucune URL serveur) : session cloud enregistrée, on continue
-        // l'assistant (étape Serveur) au lieu d'un dashboard inaccessible.
-        if (isTauri() && !hasBackendUrl() && !hasDeploymentBackend()) {
-          redirectTo('/setup?sso_done=1');
-          return;
-        }
-        redirectTo('/dashboard');
+        void redirectAfterCloudLogin();
       }).catch((err) => {
         console.error(err);
         setError(t('loginForm.errors.networkError'));
@@ -104,7 +100,7 @@ export default function LoginForm() {
         if (cancelled) return;
         if (response.success) {
           void registerDeviceIfPossible();
-          redirectTo('/dashboard');
+          void redirectAfterCloudLogin();
           return;
         }
         setGuestConnecting(false);
@@ -168,6 +164,30 @@ export default function LoginForm() {
     }
   };
 
+  /** Après login cloud : mémoriser le serveur du compte (client hébergé / natif). */
+  const applyCloudServerIfAny = async () => {
+    if (hasDeploymentBackend()) return;
+    try {
+      const cfg = await getUserConfig();
+      applyCloudBackendUrlIfUsable(cfg);
+    } catch {
+      // ignore
+    }
+  };
+
+  const redirectAfterCloudLogin = async () => {
+    await applyCloudServerIfAny();
+    if (isTauri() && !hasBackendUrl() && !hasDeploymentBackend()) {
+      redirectTo('/setup?sso_done=1');
+      return;
+    }
+    if (!hasBackendUrl() && !hasDeploymentBackend() && !hasNetworkBackend()) {
+      redirectTo('/settings/server');
+      return;
+    }
+    redirectTo('/dashboard');
+  };
+
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     setError(null);
@@ -196,9 +216,9 @@ export default function LoginForm() {
         return;
       }
 
-      // Connexion réussie - tenter d'enregistrer l'appareil dans le cloud (best effort), puis rediriger vers le dashboard
+      // Connexion réussie - tenter d'enregistrer l'appareil dans le cloud (best effort), puis rediriger
       void registerDeviceIfPossible();
-      redirectTo('/dashboard');
+      await redirectAfterCloudLogin();
     } catch (err) {
       setError(t('loginForm.errors.networkError'));
       console.error('Erreur:', err);
@@ -236,7 +256,7 @@ export default function LoginForm() {
   const handleQuickConnectSuccess = async () => {
     // Connexion réussie via QuickConnect - tenter d'enregistrer l'appareil dans le cloud (non bloquant)
     void registerDeviceIfPossible();
-    redirectTo('/dashboard');
+    await redirectAfterCloudLogin();
   };
 
   return (

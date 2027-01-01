@@ -732,9 +732,9 @@ export function useHlsPlayer({
           abrBandWidthFactor: net.abrBandWidthFactor,
           abrBandWidthUpFactor: Math.min(0.7, net.abrBandWidthFactor),
           abrMaxWithRealBitrate: true,
-          // Qualité adaptée au player et au débit ; 4G démarre au niveau le plus bas.
+          // Qualité adaptée au player et au débit ; réseaux lents démarrent bas, Wi‑Fi en ABR.
           capLevelToPlayerSize: true,
-          startLevel: 0,
+          startLevel: typeof net.startLevel === 'number' ? net.startLevel : -1,
           // Timeouts : plus longs pour flux distant (latence réseau) et prévenir le drop massif
           fragLoadingTimeOut: isRemoteStream ? 90000 : 60000,
           manifestLoadingTimeOut: isRemoteStream ? 60000 : 45000,
@@ -762,7 +762,10 @@ export function useHlsPlayer({
           },
         });
         hlsRef.current = hls;
-        cleanupFunctions.push(armHlsQualityLadder(hls, video));
+        // Échelle progressive uniquement quand on démarre volontairement bas (cellulaire).
+        if (net.startLevel === 0) {
+          cleanupFunctions.push(armHlsQualityLadder(hls, video));
+        }
 
         // Changement de qualité (même fichier, autre max_height) : conserver la position
         if (
@@ -2159,14 +2162,69 @@ export function useHlsPlayer({
     };
 
     let cleanupFromInit: (() => void) | null = null;
+    let cancelled = false;
+    let effectCleanupRan = false;
     void initializeVideo().then((fn) => {
+      if (cancelled) {
+        // Le nettoyage est partagé avec le lecteur suivant : ne pas le relancer
+        // si l'effet l'a déjà exécuté, ni détruire un lecteur plus récent.
+        if (!effectCleanupRan && fn && fullCleanupRef.current === fn) {
+          fullCleanupRef.current = null;
+          try {
+            fn();
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
       cleanupFromInit = fn;
     });
 
+    // Filet : si le chargement reste bloqué (ex. seek serveur en course) trop longtemps,
+    // surface une erreur au lieu de rester sur « CHARGEMENT 0 % ».
+    const stuckMessage =
+      'La lecture ne démarre pas. Vérifiez la connexion au serveur, puis réessayez.';
+    let stuckErrorShown = false;
+    const clearStuckError = () => {
+      if (cancelled || !stuckErrorShown) return;
+      if (!hasStartedPlayingRef.current && !hasMediaPlaybackStarted(video)) return;
+      stuckErrorShown = false;
+      setError((prev) => (prev === stuckMessage ? null : prev));
+      video.removeEventListener('playing', clearStuckError);
+      video.removeEventListener('timeupdate', clearStuckError);
+    };
+    const showStuckError = () => {
+      if (cancelled) return;
+      if (hasStartedPlayingRef.current || hasMediaPlaybackStarted(video)) return;
+      stuckErrorShown = true;
+      setError((prev) => (prev ? prev : stuckMessage));
+      setIsLoading(false);
+      setLoadingStatusMessage(null);
+      video.addEventListener('playing', clearStuckError);
+      video.addEventListener('timeupdate', clearStuckError);
+    };
+    let stuckTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (hasStartedPlayingRef.current || hasMediaPlaybackStarted(video)) return;
+      // Média reçu ou lecture manuelle : respecter le délai de démarrage existant (90 s).
+      const manualStart = canAutoPlayRef.current !== undefined && !canAutoPlayRef.current();
+      if (manualStart || video.readyState >= 1) {
+        stuckTimer = window.setTimeout(showStuckError, 45000);
+        return;
+      }
+      showStuckError();
+    }, 45000);
+
     // Nettoyer lors du démontage ou changement de deps : appeler le cleanup complet
     return () => {
+      cancelled = true;
+      window.clearTimeout(stuckTimer);
+      video.removeEventListener('playing', clearStuckError);
+      video.removeEventListener('timeupdate', clearStuckError);
       const cleanup = fullCleanupRef.current ?? cleanupFromInit;
       if (cleanup) {
+        effectCleanupRan = true;
         fullCleanupRef.current = null;
         try {
           cleanup();
