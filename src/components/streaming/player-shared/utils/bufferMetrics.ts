@@ -9,16 +9,16 @@ export const BUFFER_AHEAD_TARGET_SEC = 20;
 
 /** Buffer ahead minimum avant de lever l’overlay / isLoading après un seek. */
 export const MIN_BUFFER_AFTER_SEEK_SEC = 2.5;
-export const MIN_BUFFER_AFTER_SEEK_REMOTE_SEC = 4;
+export const MIN_BUFFER_AFTER_SEEK_REMOTE_SEC = 3;
 
 /** Buffer ahead minimum avant le 1er `play()` (≈ 2–3 segments HLS de 4 s). */
-export const MIN_BUFFER_BEFORE_PLAY_SEC = 10;
-export const MIN_BUFFER_BEFORE_PLAY_REMOTE_SEC = 8;
+export const MIN_BUFFER_BEFORE_PLAY_SEC = 4;
+export const MIN_BUFFER_BEFORE_PLAY_REMOTE_SEC = 4;
 /** TV / HLS natif : un peu moins si TimeRanges est vide (on se base sur l’amorçage). */
 export const MIN_BUFFER_BEFORE_PLAY_TV_SEC = 8;
 
 /** Hystérésis overlay : masquer seulement au-dessus, réafficher seulement en dessous. */
-export const OVERLAY_HIDE_BUFFER_SEC = 8;
+export const OVERLAY_HIDE_BUFFER_SEC = 3;
 export const OVERLAY_SHOW_BUFFER_SEC = 2;
 
 /** Délais debounce overlay waiting (évite le clignotement). */

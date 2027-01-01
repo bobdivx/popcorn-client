@@ -400,20 +400,7 @@ export function VideoPlayerWrapper({
       // de reprise soit appliqué) : ne pas écraser la position sauvegardée par 0 %.
       if (!(currentTime >= MIN_PROGRESS_SAVE_SECONDS) && currentTime < duration) return;
       const progressPercent = (currentTime / duration) * 100;
-      // Prefetch épisode suivant dès ~50 % (une seule fois par épisode).
-      if (
-        progressPercent >= 50 &&
-        nextEpisodeInfo &&
-        onPrefetchNextEpisode &&
-        !hasPrefetchedNextRef.current
-      ) {
-        hasPrefetchedNextRef.current = true;
-        try {
-          onPrefetchNextEpisode();
-        } catch (e) {
-          console.warn('[VideoPlayerWrapper] prefetch next episode failed', e);
-        }
-      }
+      // Ne jamais déclencher silencieusement un téléchargement ou update_only_files pendant la lecture.
       const item: ContentItem = {
         id: String(tmdbId),
         title: torrentName || '',

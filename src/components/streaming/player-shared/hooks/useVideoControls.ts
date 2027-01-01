@@ -182,7 +182,16 @@ export function useVideoControls({
     };
 
     const handleSeeking = () => setIsSeeking(true);
-    const handleSeeked = () => { setIsSeeking(false); updateBuffered(); };
+    const handleSeeked = () => {
+      setIsSeeking(false);
+      if (Number.isFinite(video.currentTime)) setCurrentTime(video.currentTime);
+      updateBuffered();
+    };
+    const syncTimerId = window.setInterval(() => {
+      if (!video.paused && Number.isFinite(video.currentTime)) {
+        setCurrentTime(video.currentTime);
+      }
+    }, 250);
     const handleVolumeChange = () => { setIsMuted(video.muted); setVolume(video.volume); };
 
     const handleLoadedMetadata = () => {
@@ -348,6 +357,7 @@ export function useVideoControls({
       if (container && (isTVPlatform() || isWebOSTV())) {
         container.removeEventListener('pointerdown', handleTvPointerReveal);
       }
+      window.clearInterval(syncTimerId);
       video.removeEventListener('timeupdate', handleTimeUpdate);
       video.removeEventListener('progress', updateBuffered);
       video.removeEventListener('play', handlePlay);

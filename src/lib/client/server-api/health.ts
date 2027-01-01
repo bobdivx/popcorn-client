@@ -3,6 +3,7 @@
  */
 
 import type { ApiResponse, SetupStatus } from './types.js';
+import { isServerAdmin } from '../../streaming/mediaToken';
 import { PreferencesManager } from '../storage.js';
 import { resetGpuCapability, setGpuCapability } from '../../gpu-capability-store.js';
 
@@ -162,9 +163,12 @@ export const healthMethods = {
     }
 
     const userId = this.getCurrentUserId();
+    const canReadAdminIndexers = await isServerAdmin().catch(() => false);
     const [usersCount, indexersRes, tmdbRes] = await Promise.all([
       this.backendRequest<number>('/api/client/auth/users/count', { method: 'GET' }),
-      this.backendRequest<any[]>('/api/client/admin/indexers', { method: 'GET' }),
+      canReadAdminIndexers
+        ? this.backendRequest<any[]>('/api/client/admin/indexers', { method: 'GET' })
+        : Promise.resolve({ success: false, data: [] } as { success: boolean; data?: any[] }),
       userId
         ? this.backendRequest<{ has_key?: boolean }>('/api/tmdb/key', {
             method: 'GET',

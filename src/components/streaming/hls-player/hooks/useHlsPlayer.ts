@@ -307,8 +307,21 @@ export function useHlsPlayer({
       const search = new URLSearchParams(params);
       return `${baseUrl}${path}?${search.toString()}`;
     };
-    // En mode stream-torrent, utiliser src tel quel (proxy vers librqbit). Sinon construire l'URL HLS locale.
-    const hlsUrl = useStreamTorrentUrl ? src : buildHlsUrl(false);
+    const directResumeSec =
+      !useStreamTorrentUrl &&
+      !startFromBeginning &&
+      typeof initialSeekSeconds === 'number' &&
+      Number.isFinite(initialSeekSeconds) &&
+      initialSeekSeconds > 5
+        ? Math.floor(initialSeekSeconds)
+        : 0;
+    // En mode stream-torrent, utiliser src tel quel (proxy vers librqbit).
+    // Si une position de reprise connue est fournie, démarrer directement dessus (évite un double FFmpeg 0 → seek).
+    const hlsUrl = useStreamTorrentUrl
+      ? src
+      : directResumeSec > 0
+        ? buildHlsUrl(true, directResumeSec)
+        : buildHlsUrl(false);
     
     // Si l'URL est la même que la précédente, ne pas réinitialiser le player
     if (
@@ -710,11 +723,12 @@ export function useHlsPlayer({
           // Playlist EVENT sans ENDLIST = « live » pour hls.js. Un transcodage GPU
           // plus rapide que le temps réel (20-30x) fait courir le lecteur vers le live
           // edge (saut de segments 0..1 → 22, lecteur bloqué à 0:00). Forcer 0 s partout.
-          startPosition: 0,
+          startPosition: directResumeSec > 0 ? directResumeSec : 0,
           liveSyncDurationCount: 8,
           liveMaxLatencyDurationCount: Infinity,
           maxLiveSyncPlaybackRate: 1,
-          lowLatencyMode: Boolean(isRemoteStream) && !tvPlayback,
+          // Playlists EVENT MPEG-TS classiques (pas LL-HLS) : lowLatencyMode provoquait la chasse du live edge.
+          lowLatencyMode: false,
           // Jellyfin-style: backBufferLength défini globalement dans useHlsLoader
           maxBufferLength,
           maxMaxBufferLength: maxBufferLength * 2,
@@ -779,6 +793,11 @@ export function useHlsPlayer({
           setPendingSeekPosition(video.currentTime);
         }
 
+        if (directResumeSec > 0 && pendingSeekRef.current <= 0) {
+          pendingSeekRef.current = directResumeSec;
+          seekLoadUrlRef.current = effectiveHlsUrl;
+          setPendingSeekPosition(directResumeSec);
+        }
         hls.loadSource(effectiveHlsUrl);
         hls.attachMedia(video);
 
@@ -910,9 +929,8 @@ export function useHlsPlayer({
             if (!hls || !hls.media) return;
             try {
               const pos = Number.isFinite(video.currentTime) ? video.currentTime : -1;
-              // Reprendre un peu avant la tête pour recharger le fragment courant.
-              hls.startLoad(pos >= 0.25 ? Math.max(0, pos - 0.25) : pos >= 0 ? pos : undefined);
-              // Si un trou MSE bloque juste après la tête, avancer légèrement (nudge manuel).
+              // Ne PAS appeler hls.startLoad() ici : cela annule (ERR_ABORTED) le fragment en cours de téléchargement.
+              // Uniquement sauter un micro-trou MSE déjà bufferisé devant la tête.
               try {
                 const buffered = video.buffered;
                 if (buffered && buffered.length > 0 && pos >= 0) {
@@ -964,6 +982,9 @@ export function useHlsPlayer({
           handlePlay();
           hasStartedPlayingRef.current = true;
           setPlaybackStarted(true);
+          if (pendingSeekRef.current <= 0) {
+            setPendingSeekPosition(0);
+          }
           setLoadingStatusMessage(null);
           setIsLoading(false);
           onLoadingChangeRef.current?.(false);
@@ -1074,10 +1095,10 @@ export function useHlsPlayer({
           // Sans hls.startLoad(), HLS charge depuis 0 → buffer [0,X], currentTime=102 hors buffer → image figée.
           function applyResumePosition(finalPosition: number) {
             pendingSeekRef.current = finalPosition;
-            setCurrentTimeIfNeeded(finalPosition);
             try {
-              hls.startLoad(finalPosition);
+              hls.config.startPosition = finalPosition;
             } catch (_) {}
+            setCurrentTimeIfNeeded(finalPosition);
           }
 
           // Démarrer la lecture seulement quand on a assez de buffer (évite stall après ~4 s).
@@ -1300,90 +1321,62 @@ export function useHlsPlayer({
             pendingSeekRef.current = 0;
             restoringProgressiveRef.current = false;
             progressiveRestoreRetryCountRef.current = 0;
-            try {
-              hls.startLoad(pendingSeek);
-            } catch (_) {}
             const oldTime = video.currentTime;
+            try {
+              hls.config.startPosition = pendingSeek;
+            } catch (_) {}
             video.currentTime = pendingSeek;
             console.log(`[SEEK FLOW] 4️⃣ LEVEL_LOADED: video.currentTime mis à jour de ${oldTime}s à ${pendingSeek}s (${Math.floor(pendingSeek / 60)}:${Math.floor(pendingSeek % 60).toString().padStart(2, '0')})`);
-            const maxSeekVerifyRetries = 40;
-            const toleranceSec = 2.5;
+            const toleranceSec = 5;
             const minAhead = minBufferAfterSeekSec(!!isRemoteStream);
-            let retries = 0;
             const finishSeekSettle = (ok: boolean) => {
               seekLoadUrlRef.current = null;
               setPendingSeekPosition(0);
               setLoadingStatusMessage(null);
               setIsLoading(false);
               onLoadingChangeRef.current?.(false);
+              const shouldPlay =
+                resumePlaybackAfterSeekRef.current ||
+                canAutoPlayRef.current === undefined ||
+                canAutoPlayRef.current();
+              resumePlaybackAfterSeekRef.current = false;
+              if (shouldPlay && video.paused) {
+                video.play().catch(() => {});
+              }
               if (ok) {
                 console.log(`[SEEK FLOW] ✅ Seek settled: pos≈${video.currentTime}s, bufAhead≥${minAhead}s`);
               } else {
                 console.warn(
-                  `[SEEK FLOW] ⚠️ Seek non tenu: cible=${pendingSeek}s, pos≈${video.currentTime}s — on force startLoad`,
+                  `[SEEK FLOW] ⚠️ Seek timeout: cible=${pendingSeek}s, pos≈${video.currentTime}s`,
                 );
               }
             };
-            const waitForBufferAhead = () => {
-              if (seekVerifyTimeoutRef.current != null) clearTimeout(seekVerifyTimeoutRef.current);
-              const startedAt = Date.now();
-              const MAX_WAIT_MS = 25000;
-              const tick = () => {
-                seekVerifyTimeoutRef.current = null;
-                const posOk = Math.abs(video.currentTime - pendingSeek) <= toleranceSec;
-                if (!posOk) {
-                  // bufferSeekOverHole / clamp → la lecture est revenue en arrière
-                  try {
-                    hls.startLoad(pendingSeek);
-                  } catch (_) {}
-                  video.currentTime = pendingSeek;
-                  if (Date.now() - startedAt >= MAX_WAIT_MS) {
-                    finishSeekSettle(false);
-                    return;
-                  }
-                  seekVerifyTimeoutRef.current = window.setTimeout(tick, 250);
-                  return;
-                }
-                const ahead = getEngineBufferAhead(
-                  video.buffered,
-                  pendingSeek,
-                  hls.mainForwardBufferInfo,
-                );
-                if (ahead >= minAhead || Date.now() - startedAt >= MAX_WAIT_MS) {
-                  finishSeekSettle(Math.abs(video.currentTime - pendingSeek) <= toleranceSec);
-                  return;
-                }
-                seekVerifyTimeoutRef.current = window.setTimeout(tick, 200);
-              };
-              tick();
-            };
-            const runVerify = () => {
-              if (seekVerifyTimeoutRef.current != null) clearTimeout(seekVerifyTimeoutRef.current);
-              seekVerifyTimeoutRef.current = window.setTimeout(() => {
-                seekVerifyTimeoutRef.current = null;
-                const now = video.currentTime;
-                if (Math.abs(now - pendingSeek) <= toleranceSec) {
-                  waitForBufferAhead();
-                  return;
-                }
-                if (retries >= maxSeekVerifyRetries) {
-                  // Dernière chance : re-demander les segments autour de la cible
-                  try {
-                    hls.startLoad(pendingSeek);
-                  } catch (_) {}
-                  video.currentTime = pendingSeek;
-                  waitForBufferAhead();
-                  return;
-                }
-                retries += 1;
+            // Attente passive du buffer autour de la cible : NE JAMAIS rappeler hls.startLoad()
+            // en boucle (cela annulait le segment en cours toutes les 200-250 ms → ERR_ABORTED).
+            if (seekVerifyTimeoutRef.current != null) clearTimeout(seekVerifyTimeoutRef.current);
+            const startedAt = Date.now();
+            const MAX_WAIT_MS = 25000;
+            const tick = () => {
+              seekVerifyTimeoutRef.current = null;
+              const ahead = getEngineBufferAhead(
+                video.buffered,
+                pendingSeek,
+                hls.mainForwardBufferInfo,
+              );
+              const posOk = Math.abs(video.currentTime - pendingSeek) <= toleranceSec;
+              if (!posOk && ahead > 0.5) {
+                // Le segment cible est dans le buffer : recaler currentTime une fois sans relancer XHR.
                 try {
-                  hls.startLoad(pendingSeek);
+                  video.currentTime = pendingSeek;
                 } catch (_) {}
-                video.currentTime = pendingSeek;
-                runVerify();
-              }, retries === 0 ? 100 : 200);
+              }
+              if (ahead >= minAhead || Date.now() - startedAt >= MAX_WAIT_MS) {
+                finishSeekSettle(ahead >= minAhead);
+                return;
+              }
+              seekVerifyTimeoutRef.current = window.setTimeout(tick, 250);
             };
-            runVerify();
+            seekVerifyTimeoutRef.current = window.setTimeout(tick, 200);
           } else {
             console.log(`[SEEK FLOW] ⚠️ LEVEL_LOADED: pendingSeek=${pendingSeek} invalide ou déjà traité, pas de mise à jour de currentTime`);
           }
@@ -1940,21 +1933,11 @@ export function useHlsPlayer({
               onErrorRef.current?.(new Error(errorMsg));
             }
           } else {
-            // Erreur non-fatale : bufferStalledError = buffer vide, reprendre le chargement
+            // Erreur non-fatale : bufferStalledError = buffer vide pendant le chargement en cours.
+            // Ne PAS appeler hls.startLoad() : hls.js télécharge déjà le segment suivant et startLoad()
+            // annule la requête XHR en cours (ERR_ABORTED en boucle).
             if (data.details === 'bufferStalledError') {
-              const resumeAt =
-                Number.isFinite(video.currentTime) && video.currentTime > 0.25
-                  ? Math.max(0, video.currentTime - 0.25)
-                  : undefined;
-              console.debug(
-                '[useHlsPlayer] bufferStalledError, reprise du chargement (startLoad)',
-                resumeAt != null ? `@${resumeAt.toFixed(1)}s` : ''
-              );
-              try {
-                hls.startLoad(resumeAt);
-              } catch (e) {
-                console.warn('[useHlsPlayer] startLoad après bufferStalledError:', e);
-              }
+              console.debug('[useHlsPlayer] bufferStalledError (attente passive du fragment en cours)');
               return;
             }
             // bufferAppendError = SourceBuffer.appendBuffer a échoué (segment corrompu, codec, etc.)
