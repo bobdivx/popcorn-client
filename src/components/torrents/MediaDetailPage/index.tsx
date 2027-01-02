@@ -25,6 +25,7 @@ import { useDebug } from './hooks/useDebug';
 import { useNotifications } from './hooks/useNotifications';
 import { episodePlayMatchState, findSeriesEpisodeId } from './utils/episodePlayIntent';
 import { readableDownloadError } from './utils/readableDownloadError';
+import { isTrackerRatioBlockedPayload, TRACKER_RATIO_BLOCKED_MESSAGE } from './utils/trackerRatioFallback';
 import { VideoPlayerWrapper } from './components/VideoPlayerWrapper';
 import { MediaDetailActionButtons } from './components/MediaDetailActionButtons';
 import { TorrentInfo } from './components/TorrentInfo';
@@ -1429,6 +1430,9 @@ export default function MediaDetailPage({
           const res = await fetch(`${baseUrl}/api/torrents/external/download?${q.toString()}`, { headers });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
+            if (isTrackerRatioBlockedPayload(err)) {
+              throw new Error('TRACKER_RATIO_BLOCKED');
+            }
             throw new Error((err as { error?: string }).error || `Erreur ${res.status}`);
           }
           const buf = new Uint8Array(await res.arrayBuffer());
@@ -1539,6 +1543,9 @@ export default function MediaDetailPage({
           const res = await fetch(`${baseUrl}/api/torrents/external/download?${q.toString()}`, { headers });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
+            if (isTrackerRatioBlockedPayload(err)) {
+              throw new Error('TRACKER_RATIO_BLOCKED');
+            }
             throw new Error((err as { error?: string }).error || `Erreur ${res.status}`);
           }
           const buf = new Uint8Array(await res.arrayBuffer());
@@ -1570,16 +1577,51 @@ export default function MediaDetailPage({
           setPlayStatus('downloading');
           setProgressMessage('Préparation du flux…');
           const waitForFiles = async (attempts = 0): Promise<void> => {
-            if (attempts > 30) return;
+            if (attempts > 400) {
+              setPlayStatus('downloading');
+              setProgressMessage('Le téléchargement continue. La lecture démarrera dès que les premières données seront lisibles.');
+              return;
+            }
             try {
+              const stats = await clientApi.getTorrent(infoHash).catch(() => null);
+              if (stats && (stats as { tracker_account_blocked?: boolean }).tracker_account_blocked && (stats.downloaded_bytes ?? 0) === 0) {
+                const resnatch = attempts === 0 ? await serverApi.resnatchTorrentOtherAccount(infoHash).catch(() => null) : null;
+                if (resnatch && (resnatch as { success?: boolean }).success) {
+                  const nextHash = String((resnatch as { data?: { new_info_hash?: string } }).data?.new_info_hash || '').toLowerCase();
+                  if (/^[a-f0-9]{40}$/.test(nextHash)) {
+                    infoHash = nextHash;
+                    setStreamingInfoHash(nextHash);
+                    setAddedTorrentInfoHash(nextHash);
+                  }
+                  setProgressMessage('Compte bloqué, relance avec un autre compte…');
+                } else if (attempts === 0) {
+                  setPlayStatus('error');
+                  setErrorMessage(TRACKER_RATIO_BLOCKED_MESSAGE);
+                  addNotification('error', TRACKER_RATIO_BLOCKED_MESSAGE);
+                  return;
+                }
+              }
               const videos = await loadVideoFiles(infoHash);
               if (videos.length > 0) {
                 setVideoFiles(videos);
-                // Préférer l'index only_files ; sinon le premier fichier vidéo listé.
                 const chosen =
                   videos.find((v) => typeof v.index === 'number' && v.index === fileIndex) ??
                   videos[0];
                 setSelectedFile(chosen);
+                const idx = typeof chosen.index === 'number' ? chosen.index : fileIndex;
+                const baseUrl = serverApi.getServerUrl();
+                const token = serverApi.getAccessToken();
+                const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+                const filePath = String(chosen.path || chosen.name || '');
+                const hls = filePath ? await fetch(`${baseUrl}/api/local/stream/${encodeURIComponent(filePath)}/playlist.m3u8?info_hash=${encodeURIComponent(infoHash)}`, { headers }).catch(() => null) : null;
+                const readable = !!hls && hls.ok;
+                if (!readable) {
+                  setPlayStatus('downloading');
+                  const pct = stats && typeof stats.progress === 'number' ? Math.round(stats.progress * 100) : 0;
+                  setProgressMessage(pct > 0 ? `Téléchargement en cours… ${pct}%` : 'Téléchargement en cours…');
+                  setTimeout(() => waitForFiles(attempts + 1), 1500);
+                  return;
+                }
                 setPlayStatus('ready');
                 setProgressMessage('Lancement de la lecture...');
                 setIsPlaying(true);
@@ -1590,11 +1632,29 @@ export default function MediaDetailPage({
             } catch {
               // ignore
             }
-            setTimeout(() => waitForFiles(attempts + 1), 1000);
+            setPlayStatus('downloading');
+            setTimeout(() => waitForFiles(attempts + 1), 1500);
           };
           waitForFiles();
         }
       } catch (e) {
+        const blocked = (e instanceof Error ? e.message : String(e ?? '')).includes('TRACKER_RATIO_BLOCKED');
+        const knownHash = String(activeTorrent.infoHash || '').toLowerCase();
+        if (blocked && /^[a-f0-9]{40}$/.test(knownHash)) {
+          try {
+            const resnatch = await serverApi.resnatchTorrentOtherAccount(knownHash);
+            if (resnatch && resnatch.success) {
+              setPlayStatus('downloading');
+              setProgressMessage('Compte bloque, relance avec un autre compte...');
+              setStreamingInfoHash(knownHash);
+              setAddedTorrentInfoHash(knownHash);
+              addNotification('info', 'Compte bloque, relance en cours avec un autre compte...');
+              return;
+            }
+          } catch {
+            // no other account
+          }
+        }
         setPlayStatus('error');
         const message = readableDownloadError(e);
         setErrorMessage(message);
