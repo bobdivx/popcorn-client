@@ -57,6 +57,8 @@ interface ActionButtonsProps {
   onDownload: () => void;
   onDownloadTorrent: () => void;
   onDownloadAllEpisodes?: () => void;
+  /** « Tout télécharger » en cours : progression (sources traitées / total). */
+  downloadAllProgress?: { done: number; total: number } | null;
   onCancelDownload?: () => void;
   onCopyMagnet: () => void;
   onDeleteMedia: () => void;
@@ -130,6 +132,7 @@ export function ActionButtons({
   onDownload,
   onDownloadTorrent,
   onDownloadAllEpisodes: onDownloadAllEpisodesProp,
+  downloadAllProgress = null,
   onCancelDownload,
   onCopyMagnet,
   onDeleteMedia,
@@ -530,18 +533,23 @@ export function ActionButtons({
           </span>
         )}
 
-        {/* Tout télécharger (Series) — desktop ; TV : menu Plus */}
-        {!isTV && onDownloadAllEpisodes && (
+        {/* Tout télécharger (séries) — mobile, desktop et TV (atteignable aux flèches) */}
+        {onDownloadAllEpisodes && (
           <button
             type="button"
             onClick={onDownloadAllEpisodes}
+            disabled={!!downloadAllProgress}
+            aria-busy={!!downloadAllProgress}
             data-focusable
+            data-media-detail-action="download-all"
             tabIndex={0}
-            className="gtv-pill-btn ds-focus-glow ds-active-glow inline-flex items-center gap-2.5 tv:text-xl tv:px-8 tv:py-4 tv:min-h-[68px] border border-emerald-500/40 hover:border-emerald-400/60 hover:bg-emerald-900/20 transition-[opacity,transform,background-color,border-color] duration-200 active:scale-[0.97]"
+            className="gtv-pill-btn ds-focus-glow ds-active-glow inline-flex items-center gap-2.5 tv:text-xl tv:px-8 tv:py-4 tv:min-h-[68px] border border-[#f2545b]/50 hover:border-[#f2545b]/80 hover:bg-[#f2545b]/15 transition-[opacity,transform,background-color,border-color] duration-200 active:scale-[0.97] disabled:opacity-60 disabled:cursor-progress"
             title={t('mediaDetail.downloadAllEpisodes')}
           >
             <Download className="h-5 w-5 tv:h-7 tv:w-7 shrink-0" size={20} />
-            {t('mediaDetail.downloadAllEpisodes')}
+            {downloadAllProgress
+              ? `${t('mediaDetail.downloadAllEpisodes')} (${downloadAllProgress.done}/${downloadAllProgress.total})`
+              : t('mediaDetail.downloadAllEpisodes')}
           </button>
         )}
 
@@ -780,7 +788,9 @@ export function ActionButtons({
                       }}
                     >
                       <Download className="h-5 w-5 tv:h-7 tv:w-7 shrink-0" />
-                      {t('mediaDetail.downloadAllEpisodes')}
+                      {downloadAllProgress
+                        ? `${t('mediaDetail.downloadAllEpisodes')} (${downloadAllProgress.done}/${downloadAllProgress.total})`
+                        : t('mediaDetail.downloadAllEpisodes')}
                     </button>
                   )}
                   {showWatchLaterBtn && watchLater && (

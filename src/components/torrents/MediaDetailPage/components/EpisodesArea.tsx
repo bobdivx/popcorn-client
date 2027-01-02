@@ -49,6 +49,9 @@ export function EpisodesArea(props: {
   /** Après « autre release » réussi. */
   onEpisodeSourceChanged?: () => void;
   notify?: (type: 'success' | 'error' | 'info', message: string) => void;
+  /** « Télécharger la saison » (fiche série). */
+  onDownloadSeason?: (seasonNum: number) => void;
+  seasonDownloadProgress?: { done: number; total: number } | null;
 
   isPackSelected: boolean;
   videoFilesCount: number;
@@ -164,6 +167,8 @@ export function EpisodesArea(props: {
           accountBlockedEpisodesMap={props.accountBlockedEpisodesMap}
           onEpisodeSourceChanged={props.onEpisodeSourceChanged}
           notify={props.notify}
+          onDownloadSeason={props.onDownloadSeason}
+          seasonDownloadProgress={props.seasonDownloadProgress}
         />
       ) : null}
 

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useI18n } from '../../../../lib/i18n/useI18n';
+import { TORRENT_FEATURES_ENABLED, isTorrentModuleAvailable } from '../../../../lib/distribution';
+import { Download } from 'lucide-preact';
 import type { SeriesEpisodesResponse } from '../../../../lib/client/server-api/media';
 import { serverApi } from '../../../../lib/client/server-api';
 import { watchedEpisodeKey } from '../../../../lib/streaming/torrent-storage';
@@ -77,6 +79,9 @@ export interface SeriesEpisodesSectionProps {
   onEpisodeSourceChanged?: () => void;
   /** Toast de la page (sinon notification système). */
   notify?: (type: 'success' | 'error' | 'info', message: string) => void;
+  /** « Télécharger la saison » : pack saison si disponible, sinon un épisode manquant par source. */
+  onDownloadSeason?: (seasonNum: number) => void;
+  seasonDownloadProgress?: { done: number; total: number } | null;
 }
 
 /**
@@ -99,6 +104,8 @@ export function SeriesEpisodesSection({
   accountBlockedEpisodesMap,
   onEpisodeSourceChanged,
   notify,
+  onDownloadSeason,
+  seasonDownloadProgress,
 }: SeriesEpisodesSectionProps) {
   const { t, language } = useI18n();
   /** Bouton « autre release » : propriétaire / admin du serveur uniquement (le serveur revérifie). */
@@ -389,13 +396,30 @@ export function SeriesEpisodesSection({
             data-tv-episode-row
             className="ed-season-block rounded-xl overflow-hidden bg-black/40 border border-white/10"
           >
-            <div className="ed-season-block__head px-4 py-3 border-b border-white/10 bg-white/5">
+            <div className="ed-season-block__head px-4 py-3 border-b border-white/10 bg-white/5 flex flex-wrap items-center justify-between gap-2">
               <h3 id={headingId} className="ed-season-block__title text-base font-semibold text-white">
                 {label}
                 <span className="ed-season-block__count ml-2 text-sm font-normal text-white/60">
                   ({episodeCount})
                 </span>
               </h3>
+              {onDownloadSeason && TORRENT_FEATURES_ENABLED && isTorrentModuleAvailable() && (
+                <button
+                  type="button"
+                  onClick={() => onDownloadSeason(seasonNum)}
+                  disabled={!!seasonDownloadProgress}
+                  aria-busy={!!seasonDownloadProgress}
+                  data-focusable
+                  tabIndex={0}
+                  aria-label={`${t('mediaDetail.downloadSeason')} — ${label}`}
+                  className="gtv-pill-btn ds-focus-glow ds-active-glow inline-flex items-center gap-2 px-3 py-1.5 tv:px-5 tv:py-2.5 tv:text-lg text-sm rounded-full border border-[#f2545b]/50 text-white hover:border-[#f2545b]/80 hover:bg-[#f2545b]/15 transition-colors active:scale-[0.97] disabled:opacity-60 disabled:cursor-progress"
+                >
+                  <Download className="h-4 w-4 tv:h-6 tv:w-6 shrink-0" size={16} />
+                  {seasonDownloadProgress
+                    ? `${t('mediaDetail.downloadSeason')} (${seasonDownloadProgress.done}/${seasonDownloadProgress.total})`
+                    : t('mediaDetail.downloadSeason')}
+                </button>
+              )}
             </div>
             <EpisodeCardsCarousel
               ariaLabel={`${label} — ${t('mediaDetail.episodes')}`}

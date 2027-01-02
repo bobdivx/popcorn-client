@@ -58,6 +58,8 @@ import {
   EPISODES_LIBRARY_POLL_MS,
 } from './utils/constants';
 import { startProgressPolling } from './actions/progressPolling';
+import { handleDownload } from './actions/download';
+import { planSeriesDownloads, type PlanVariant } from './utils/planSeriesDownloads';
 import { DownloadVerificationPanel } from '../../downloads/DownloadVerificationPanel';
 import type { SeriesEpisodesResponse, TorrentListFileEntry } from '../../../lib/client/server-api/media';
 import type { PackEpisodeKey } from './hooks/usePackEpisodes';
@@ -1063,6 +1065,170 @@ export default function MediaDetailPage({
     addNotification('success', `${variantsToDownload.length} source(s) ${target} ajoutée(s)`);
     setShowSourceModal(false);
   }, [addNotification, allVariants, normalizeResolution]);
+
+  /** Progression « Tout télécharger » / « Télécharger la saison » (sources traitées / total). */
+  const [bulkDownloadProgress, setBulkDownloadProgress] = useState<{ done: number; total: number } | null>(null);
+  const bulkDownloadRunningRef = useRef(false);
+
+  /**
+   * Ajoute au téléchargement toute la série (onlySeason absent) ou une saison.
+   * Pack saison préféré quand il existe, sinon une source par épisode manquant ;
+   * les épisodes déjà téléchargés ou en cours sont ignorés.
+   */
+  const handleBulkDownloadSeries = useCallback(
+    async (onlySeason?: number | null) => {
+      if (bulkDownloadRunningRef.current) return;
+      if (!seriesEpisodes?.seasons?.length) {
+        addNotification('info', 'Aucun épisode disponible pour cette série');
+        return;
+      }
+      const plan = planSeriesDownloads<PlanVariant & MediaDetailPageProps['torrent']>({
+        seasons: seriesEpisodes.seasons,
+        variants: allVariants as Array<PlanVariant & MediaDetailPageProps['torrent']>,
+        downloaded: downloadedEpisodesSet,
+        downloading: downloadingEpisodesMap,
+        onlySeason: onlySeason ?? null,
+        matchOpts: seriesReleaseMatchOpts,
+      });
+      const scope = onlySeason != null ? `la saison ${onlySeason}` : 'la série';
+      if (plan.jobs.length === 0) {
+        if (plan.withoutSource > 0) {
+          addNotification('error', `Aucune source trouvée pour ${plan.withoutSource} épisode(s) de ${scope}`);
+        } else {
+          addNotification('info', `Tous les épisodes de ${scope} sont déjà téléchargés ou en cours`);
+        }
+        return;
+      }
+
+      bulkDownloadRunningRef.current = true;
+      setBulkDownloadProgress({ done: 0, total: plan.jobs.length });
+      addNotification(
+        'info',
+        `Ajout de ${plan.episodesToAdd} épisode(s) de ${scope} (${plan.jobs.length} source(s))…`,
+      );
+
+      let okEpisodes = 0;
+      let failedEpisodes = 0;
+      let refusedCount = 0;
+      let fallbackUsed = 0;
+      const failureReasons = new Set<string>();
+      const base = torrent;
+
+      /** Tente d'ajouter une source. Renvoie null si OK, sinon le message d'erreur. */
+      const tryAdd = async (raw: PlanVariant): Promise<string | null> => {
+        const variant = {
+          ...raw,
+          tmdbId: (raw as MediaDetailPageProps['torrent']).tmdbId ?? base.tmdbId ?? null,
+          tmdbType: (raw as MediaDetailPageProps['torrent']).tmdbType ?? base.tmdbType ?? 'tv',
+        } as MediaDetailPageProps['torrent'];
+        const id = String(variant.id ?? '');
+        const isExternal =
+          id.startsWith('external_') ||
+          Boolean((variant as { _externalLink?: string })._externalLink) ||
+          Boolean((variant as { _externalMagnetUri?: string | null })._externalMagnetUri);
+        let error: string | null = null;
+        try {
+          await handleDownload({
+            torrent: variant,
+            isExternal,
+            // Ne pas toucher à l'état du lecteur / de la fiche pendant l'ajout groupé.
+            setDownloadingToClient: () => {},
+            addNotification: (type, message) => {
+              if (type === 'error') error = String(message || 'Erreur inconnue');
+            },
+          });
+        } catch (e) {
+          error = e instanceof Error ? e.message : String(e);
+        }
+        return error;
+      };
+
+      const noteFailure = (err: string) => {
+        if (/refus|quota|ratio|allowance|limite|403|429|html|interdit/i.test(err)) refusedCount++;
+        // Message lisible, sans jargon technique.
+        const clean = err
+          .replace(/^Erreur lors de l'ajout:\s*/i, '')
+          .replace(/\.torrent/gi, 'fichier')
+          .replace(/torrents?/gi, 'source')
+          .trim();
+        if (clean) failureReasons.add(clean.slice(0, 220));
+      };
+
+      /** Essaie la source puis ses replis (autre indexeur d'abord). */
+      const tryWithFallbacks = async (primary: PlanVariant, alternatives: PlanVariant[] = []) => {
+        let err = await tryAdd(primary);
+        if (err == null) return { ok: true, usedFallback: false, lastError: '' };
+        noteFailure(err);
+        for (const alt of alternatives) {
+          const e2 = await tryAdd(alt);
+          if (e2 == null) return { ok: true, usedFallback: true, lastError: '' };
+          noteFailure(e2);
+          err = e2;
+        }
+        return { ok: false, usedFallback: false, lastError: err ?? '' };
+      };
+
+      for (let i = 0; i < plan.jobs.length; i++) {
+        const job = plan.jobs[i];
+        const res = await tryWithFallbacks(job.variant, job.alternatives ?? []);
+        if (res.ok) {
+          okEpisodes += job.episodes.length;
+          if (res.usedFallback) fallbackUsed += job.episodes.length;
+        } else if (job.kind === 'pack' && job.episodeFallbacks?.length) {
+          // Pack refusé : repli épisode par épisode.
+          for (const epNum of job.episodes) {
+            const fb = job.episodeFallbacks.find((f) => f.episode === epNum);
+            if (!fb || fb.candidates.length === 0) {
+              failedEpisodes++;
+              continue;
+            }
+            const r2 = await tryWithFallbacks(fb.candidates[0], fb.candidates.slice(1));
+            if (r2.ok) {
+              okEpisodes++;
+              fallbackUsed++;
+            } else {
+              failedEpisodes++;
+            }
+          }
+        } else {
+          failedEpisodes += job.episodes.length;
+        }
+        setBulkDownloadProgress({ done: i + 1, total: plan.jobs.length });
+      }
+
+      bulkDownloadRunningRef.current = false;
+      setBulkDownloadProgress(null);
+
+      if (okEpisodes > 0) {
+        const extra =
+          plan.skipped > 0 ? ` — ${plan.skipped} déjà téléchargé(s) ou en cours ignoré(s)` : '';
+        const fb = fallbackUsed > 0 ? ` (dont ${fallbackUsed} via une autre source)` : '';
+        addNotification('success', `${okEpisodes} épisode(s) de ${scope} ajouté(s) au téléchargement${fb}${extra}`);
+      }
+      if (failedEpisodes > 0 || (okEpisodes === 0 && plan.jobs.length > 0)) {
+        const reason = [...failureReasons][0];
+        const refused = refusedCount > 0 ? " Source refusée par l'indexeur (quota ou limite atteinte ?)." : '';
+        addNotification(
+          'error',
+          `${failedEpisodes || plan.episodesToAdd} épisode(s) de ${scope} n'ont pas pu être ajoutés.${refused}${reason ? ` Détail : ${reason}` : ''}`,
+        );
+      }
+      if (plan.withoutSource > 0) {
+        addNotification('info', `${plan.withoutSource} épisode(s) sans source disponible`);
+      }
+      reloadMediaDetail?.();
+    },
+    [
+      seriesEpisodes,
+      allVariants,
+      downloadedEpisodesSet,
+      downloadingEpisodesMap,
+      seriesReleaseMatchOpts,
+      addNotification,
+      torrent,
+      reloadMediaDetail,
+    ],
+  );
 
   // Langues des fichiers déjà présents sur disque (bibliothèque), pas des variantes indexeurs.
   // Pendant checking post-reboot : marquer aussi disponible + chemin pour Lire (sans attendre 100%).
@@ -3989,6 +4155,9 @@ export default function MediaDetailPage({
             <div data-stream-item>
             <ActionsRow>
               <MediaDetailActionButtons
+              seriesEpisodes={isTvSeriesDetail ? seriesEpisodes : undefined}
+              onDownloadWholeSeries={isTvSeriesDetail ? () => void handleBulkDownloadSeries(null) : undefined}
+              downloadAllProgress={bulkDownloadProgress}
               backHref={backHref ?? '/dashboard'}
               backLinkRef={backLinkRef}
               torrent={selectedTorrent || torrent}
@@ -4154,6 +4323,8 @@ export default function MediaDetailPage({
                   accountBlockedEpisodesMap={accountBlockedEpisodesMap}
                   onEpisodeSourceChanged={reloadMediaDetail}
                   notify={addNotification}
+                  onDownloadSeason={(seasonNum) => void handleBulkDownloadSeries(seasonNum)}
+                  seasonDownloadProgress={bulkDownloadProgress}
                   isPackSelected={isPackSelected}
                   videoFilesCount={videoFiles.length}
                   hasInfoHash={hasInfoHash}
