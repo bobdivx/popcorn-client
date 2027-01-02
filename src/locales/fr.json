@@ -1513,6 +1513,7 @@
     "carPlayer": "Lecteur voiture (Tesla)",
     "carPlayerShort": "Voiture",
     "downloadAllEpisodes": "Tout télécharger",
+    "downloadSeason": "Télécharger la saison",
     "copyMagnet": "Copier le lien magnet",
     "magnetCopied": "Lien magnet copié",
     "deleteLocalFile": "Supprimer le fichier local",

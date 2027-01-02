@@ -1512,6 +1512,7 @@
     "carPlayer": "Car player (Tesla)",
     "carPlayerShort": "Car",
     "downloadAllEpisodes": "Download all",
+    "downloadSeason": "Download season",
     "copyMagnet": "Copy magnet link",
     "magnetCopied": "Magnet link copied",
     "deleteLocalFile": "Delete local file",
