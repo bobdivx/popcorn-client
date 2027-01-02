@@ -23,6 +23,7 @@ import {
 } from '../../../lib/utils/seasonOrder';
 import { useDebug } from './hooks/useDebug';
 import { useNotifications } from './hooks/useNotifications';
+import { episodePlayMatchState, findSeriesEpisodeId } from './utils/episodePlayIntent';
 import { VideoPlayerWrapper } from './components/VideoPlayerWrapper';
 import { MediaDetailActionButtons } from './components/MediaDetailActionButtons';
 import { TorrentInfo } from './components/TorrentInfo';
@@ -463,6 +464,8 @@ export default function MediaDetailPage({
   const trailerImmersiveHiddenChromeRef = useRef<HTMLDivElement>(null);
   /** Clic sur une carte épisode (série) : lancer la lecture une fois le torrent résolu. */
   const episodePlayIntentRef = useRef<string | null>(null);
+  /** Intent déjà réaligné une fois : un second échec doit afficher un message, pas attendre. */
+  const episodePlayAlignRef = useRef<string | null>(null);
   /** Incrémenté à chaque clic épisode pour relancer la lecture même si déjà sélectionné. */
   const [episodePlayNonce, setEpisodePlayNonce] = useState(0);
   const isTV = isTVPlatform();
@@ -1260,7 +1263,16 @@ export default function MediaDetailPage({
             scheduleUpdateOnlyFilesWithRetry(infoHash, fileIndex);
           }
         } else {
-          throw new Error('Aucun lien magnet ou URL externe');
+          const existing = String(torrent.infoHash || '').toLowerCase();
+          if (/^[a-f0-9]{40}$/.test(existing)) {
+            // Pack déjà présent : sélectionner seulement ce fichier, sans exiger un magnet.
+            infoHash = existing;
+            await clientApi.updateOnlyFiles(existing, [fileIndex]).catch(() => {
+              scheduleUpdateOnlyFilesWithRetry(existing, fileIndex);
+            });
+          } else {
+            throw new Error('Aucun lien magnet ou URL externe');
+          }
         }
         if (infoHash!) {
           addNotification('success', 'Épisode ajouté au téléchargement.');
@@ -1336,7 +1348,15 @@ export default function MediaDetailPage({
           infoHash = result?.info_hash ?? '';
           if (infoHash) scheduleUpdateOnlyFilesWithRetry(infoHash, fileIndex);
         } else {
-          throw new Error('Aucun lien magnet ou URL externe');
+          const existing = String(torrent.infoHash || '').toLowerCase();
+          if (existing.length === 40 && /^[a-f0-9]+$/.test(existing)) {
+            infoHash = existing;
+            await clientApi.updateOnlyFiles(existing, [fileIndex]).catch(() => {
+              scheduleUpdateOnlyFilesWithRetry(existing, fileIndex);
+            });
+          } else {
+            throw new Error('Aucun lien magnet ou URL externe');
+          }
         }
         if (infoHash!) {
           setStreamingInfoHash(infoHash);
@@ -2842,11 +2862,27 @@ export default function MediaDetailPage({
       addNotification('error', t('mediaDetail.episodeNoSource'));
       return;
     }
-    const sameId = Boolean(activeTorrent.id && expected.id && activeTorrent.id === expected.id);
-    const sameHash =
-      Boolean(activeTorrent.infoHash && expected.infoHash) &&
-      String(activeTorrent.infoHash).toLowerCase() === String(expected.infoHash).toLowerCase();
-    if (!sameId && !sameHash) return;
+    const match = episodePlayMatchState({
+      activeId: activeTorrent.id,
+      activeHash: activeTorrent.infoHash,
+      expectedId: expected.id,
+      expectedHash: expected.infoHash || (expected as { info_hash?: string }).info_hash,
+      sameObject: activeTorrent === expected,
+      alreadyAligned: episodePlayAlignRef.current === intent,
+    });
+    if (match === 'align') {
+      episodePlayAlignRef.current = intent;
+      setSelectedTorrent(expected);
+      setEpisodePlayNonce((n) => n + 1);
+      return;
+    }
+    if (match === 'give-up') {
+      episodePlayIntentRef.current = null;
+      episodePlayAlignRef.current = null;
+      addNotification('error', t('mediaDetail.episodeNoSource'));
+      return;
+    }
+    episodePlayAlignRef.current = null;
 
     episodePlayIntentRef.current = null;
 
@@ -3175,6 +3211,40 @@ export default function MediaDetailPage({
       if (f) setSelectedFile(f);
     } else {
       setSelectedPackEpisodePreviewIndex(key.index);
+    }
+    // Un tap sur un épisode du pack doit lancer la lecture (ou le téléchargement),
+    // pas seulement sélectionner le fichier. Sinon, sur mobile, rien ne se passe.
+    let season: number | null = null;
+    let episode: number | null = null;
+    if (packEpisodesModel) {
+      for (const list of packEpisodesModel.episodesBySeason.values()) {
+        const hit = list.find((item) =>
+          key.kind === 'file'
+            ? item.key.kind === 'file' && item.key.path === key.path
+            : item.key.kind === 'preview' && item.key.index === key.index,
+        );
+        if (hit) {
+          season = hit.season;
+          episode = hit.episode;
+          break;
+        }
+      }
+    }
+    const seriesId =
+      season != null && episode != null
+        ? findSeriesEpisodeId(seriesEpisodes?.seasons, season, episode)
+        : null;
+    if (seriesId) {
+      handleSeriesEpisodeSelect(seriesId);
+      return;
+    }
+    if (key.kind === 'preview') {
+      void handlePlaySingleEpisode(key.index);
+      return;
+    }
+    const file = videoFiles.find((vf) => vf.path === key.path);
+    if (file && typeof file.index === 'number') {
+      void handlePlaySingleEpisode(file.index);
     }
   };
   useEffect(() => {
