@@ -130,7 +130,7 @@ export function NotificationContainer({ notifications, onRemove, seedingStatus }
 
   return (
     <div
-      class="fixed z-[9999] max-w-xs w-full space-y-2 pointer-events-none"
+      class="pop-toast-stack fixed z-[9999] max-w-xs w-full space-y-2 pointer-events-none"
       style={{
         bottom: 'var(--toast-stack-bottom)',
         right: 'var(--floating-offset-right)',
