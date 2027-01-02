@@ -12,6 +12,25 @@ export function GenreSidebar({ selectedGenre, onSelectGenre, language }: GenreSi
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
+
+  // Télécommande : à la fermeture du panneau (choix d'un genre, Retour, Échap), rendre le focus
+  // au bouton Genres. Sinon le focus retombe sur <body> et les flèches repartent du hero.
+  useEffect(() => {
+    if (wasOpenRef.current && !open) {
+      const trigger = triggerRef.current;
+      const raf = window.requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (trigger && (!active || active === document.body || !active.isConnected)) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+      wasOpenRef.current = open;
+      return () => window.cancelAnimationFrame(raf);
+    }
+    wasOpenRef.current = open;
+  }, [open]);
 
   const genres = [...CANONICAL_GENRES].sort((a, b) =>
     translateGenre(a, language).localeCompare(translateGenre(b, language), language)
@@ -52,6 +71,7 @@ export function GenreSidebar({ selectedGenre, onSelectGenre, language }: GenreSi
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         data-focusable
         data-tv-page-action
