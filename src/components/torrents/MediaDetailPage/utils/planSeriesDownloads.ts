@@ -48,6 +48,13 @@ export interface SeriesDownloadJob<V extends PlanVariant = PlanVariant> {
   /** Épisodes manquants couverts par cette source. */
   episodes: number[];
   variant: V;
+  /**
+   * Sources de repli si `variant` est refusée (ex. quota indexeur épuisé) :
+   * autres packs de la saison, puis sources par épisode (une par épisode manquant).
+   */
+  alternatives: V[];
+  /** Repli par épisode quand le pack et les autres packs ont été refusés. */
+  episodeFallbacks?: Array<{ episode: number; candidates: V[] }>;
 }
 
 export interface SeriesDownloadPlan<V extends PlanVariant = PlanVariant> {
@@ -111,6 +118,77 @@ function pickBest<V extends PlanVariant>(list: V[]): V | null {
 
 function isIndexerEpisodeId(id: string | undefined | null): boolean {
   return typeof id === 'string' && id.trim().length > 0 && !id.startsWith('popcorn_tmdb_');
+}
+
+
+function indexerOf(v: PlanVariant): string {
+  return String(
+    (v as { indexerName?: string | null }).indexerName ??
+      (v as { indexer_name?: string | null }).indexer_name ??
+      (v as { indexerId?: string | null }).indexerId ??
+      '',
+  )
+    .trim()
+    .toLowerCase();
+}
+
+/** Trie les replis : d'abord un autre indexeur que `primary`, puis seeders / résolution. */
+function sortFallbacks<V extends PlanVariant>(list: V[], primary: PlanVariant): V[] {
+  const pIdx = indexerOf(primary);
+  const seen = new Set<string>([variantKey(primary)]);
+  const out: V[] = [];
+  for (const v of list) {
+    const k = variantKey(v);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(v);
+  }
+  return out.sort((a, b) => {
+    const aOther = pIdx && indexerOf(a) && indexerOf(a) !== pIdx ? 1 : 0;
+    const bOther = pIdx && indexerOf(b) && indexerOf(b) !== pIdx ? 1 : 0;
+    return (
+      bOther - aOther ||
+      (b.seedCount ?? 0) - (a.seedCount ?? 0) ||
+      resolutionScore(b) - resolutionScore(a)
+    );
+  });
+}
+
+function episodeCandidates<V extends PlanVariant>(
+  ep: PlanEpisode,
+  variants: V[],
+  findVariantById: (id: string | null | undefined) => V | null,
+  findVariantByHash: (h: string | null | undefined) => V | null,
+  matchOpts?: EpisodeReleaseMatchOptions | null,
+): V[] {
+  const candidates: V[] = [];
+  if (isIndexerEpisodeId(ep.id)) {
+    const byId = findVariantById(ep.id);
+    if (byId) candidates.push(byId);
+  }
+  const byHash = findVariantByHash(ep.info_hash);
+  if (byHash) candidates.push(byHash);
+  for (const v of variants) {
+    const name = variantName(v);
+    if (!name || isSeasonPackReleaseName(name)) continue;
+    if (episodeReleaseMatchesTmdbEpisode(ep.season, ep.episode, name, matchOpts ?? undefined)) {
+      candidates.push(v);
+    }
+  }
+  const usable = candidates.filter(
+    (v) => variantHasSource(v) && !isSeasonPackReleaseName(variantName(v)),
+  );
+  const seen = new Set<string>();
+  const uniq: V[] = [];
+  for (const v of usable) {
+    const k = variantKey(v);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    uniq.push(v);
+  }
+  return uniq.sort(
+    (a, b) => (b.seedCount ?? 0) - (a.seedCount ?? 0) || resolutionScore(b) - resolutionScore(a),
+  );
 }
 
 export function planSeriesDownloads<V extends PlanVariant>(input: {
@@ -184,11 +262,24 @@ export function planSeriesDownloads<V extends PlanVariant>(input: {
       const key = variantKey(pack);
       if (!queued.has(key)) {
         queued.add(key);
+        const episodeFallbacks = missing
+          .map((ep) => ({
+            episode: ep.episode,
+            candidates: episodeCandidates(ep, variants, findVariantById, findVariantByHash, matchOpts).filter(
+              (v) => variantKey(v) !== key,
+            ),
+          }))
+          .filter((f) => f.candidates.length > 0);
         jobs.push({
           kind: 'pack',
           season: season.season,
           episodes: missing.map((e) => e.episode),
           variant: pack,
+          alternatives: sortFallbacks(
+            packCandidates.filter(variantHasSource),
+            pack,
+          ),
+          episodeFallbacks,
         });
       }
       episodesToAdd += missing.length;
@@ -197,23 +288,7 @@ export function planSeriesDownloads<V extends PlanVariant>(input: {
 
     // --- Sinon : une source par épisode manquant ---
     for (const ep of missing) {
-      const candidates: V[] = [];
-      if (isIndexerEpisodeId(ep.id)) {
-        const byId = findVariantById(ep.id);
-        if (byId) candidates.push(byId);
-      }
-      const byHash = findVariantByHash(ep.info_hash);
-      if (byHash) candidates.push(byHash);
-      for (const v of variants) {
-        const name = variantName(v);
-        if (!name || isSeasonPackReleaseName(name)) continue;
-        if (episodeReleaseMatchesTmdbEpisode(ep.season, ep.episode, name, matchOpts ?? undefined)) {
-          candidates.push(v);
-        }
-      }
-      const usable = candidates.filter(
-        (v) => variantHasSource(v) && !isSeasonPackReleaseName(variantName(v)),
-      );
+      const usable = episodeCandidates(ep, variants, findVariantById, findVariantByHash, matchOpts);
       let chosen = pickBest(usable);
 
       // Épisode connu seulement par son hash (absent de la liste des variantes) : source minimale.
@@ -232,7 +307,13 @@ export function planSeriesDownloads<V extends PlanVariant>(input: {
       const key = variantKey(chosen);
       if (!queued.has(key)) {
         queued.add(key);
-        jobs.push({ kind: 'episode', season: season.season, episodes: [ep.episode], variant: chosen });
+        jobs.push({
+          kind: 'episode',
+          season: season.season,
+          episodes: [ep.episode],
+          variant: chosen,
+          alternatives: sortFallbacks(usable, chosen),
+        });
       } else {
         // Même source déjà prévue : rattacher l'épisode.
         const existing = jobs.find((j) => variantKey(j.variant) === key);

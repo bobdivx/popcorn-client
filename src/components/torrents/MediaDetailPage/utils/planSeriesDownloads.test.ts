@@ -93,6 +93,33 @@ describe('planSeriesDownloads', () => {
     expect(plan.jobs.map((j) => j.variant.id)).toEqual(['e21']);
   });
 
+  it('propose des replis : autre indexeur en premier, puis épisodes si pack refusé', () => {
+    const s1 = season(1, 2);
+    const variants: PlanVariant[] = [
+      { ...v('p1', 'Show S01 COMPLETE', 100, 50), indexerName: 'C411' },
+      { ...v('p2', 'Show S01 INTEGRALE', 101, 5), indexerName: 'Autre' },
+      { ...v('p3', 'Show S01 COMPLETE 720p', 102, 40), indexerName: 'C411' },
+      { ...v('e1', 'Show S01E01', 1, 10), indexerName: 'Autre' },
+      { ...v('e2', 'Show S01E02', 2, 10), indexerName: 'C411' },
+    ];
+    const plan = planSeriesDownloads({ seasons: [s1], variants, downloaded: new Set(), downloading: {} });
+    expect(plan.jobs).toHaveLength(1);
+    const job = plan.jobs[0];
+    expect(job.variant.id).toBe('p1');
+    expect(job.alternatives.map((a) => a.id)).toEqual(['p2', 'p3']);
+    expect(job.episodeFallbacks?.map((f) => f.episode)).toEqual([1, 2]);
+  });
+
+  it('épisode : autres sources du même épisode en repli', () => {
+    const variants: PlanVariant[] = [
+      { ...v('a', 'Show S01E01 1080p', 1, 30), indexerName: 'C411' },
+      { ...v('b', 'Show S01E01 720p', 2, 10), indexerName: 'Autre' },
+    ];
+    const plan = planSeriesDownloads({ seasons: [season(1, 1)], variants, downloaded: new Set(), downloading: {} });
+    expect(plan.jobs[0].variant.id).toBe('a');
+    expect(plan.jobs[0].alternatives.map((a) => a.id)).toEqual(['b']);
+  });
+
   it('compte les épisodes sans source', () => {
     const plan = planSeriesDownloads({ seasons: [season(1, 2)], variants: [], downloaded: new Set(), downloading: {} });
     expect(plan.jobs).toHaveLength(0);
