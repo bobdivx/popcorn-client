@@ -1577,7 +1577,7 @@ export default function MediaDetailPage({
           setPlayStatus('downloading');
           setProgressMessage('Préparation du flux…');
           const waitForFiles = async (attempts = 0): Promise<void> => {
-            if (attempts > 90) {
+            if (attempts > 400) {
               setPlayStatus('downloading');
               setProgressMessage('Le téléchargement continue. La lecture démarrera dès que les premières données seront lisibles.');
               return;
@@ -1585,10 +1585,16 @@ export default function MediaDetailPage({
             try {
               const stats = await clientApi.getTorrent(infoHash).catch(() => null);
               if (stats && (stats as { tracker_account_blocked?: boolean }).tracker_account_blocked && (stats.downloaded_bytes ?? 0) === 0) {
-                const resnatch = await serverApi.resnatchTorrentOtherAccount(infoHash).catch(() => null);
+                const resnatch = attempts === 0 ? await serverApi.resnatchTorrentOtherAccount(infoHash).catch(() => null) : null;
                 if (resnatch && (resnatch as { success?: boolean }).success) {
+                  const nextHash = String((resnatch as { data?: { new_info_hash?: string } }).data?.new_info_hash || '').toLowerCase();
+                  if (/^[a-f0-9]{40}$/.test(nextHash)) {
+                    infoHash = nextHash;
+                    setStreamingInfoHash(nextHash);
+                    setAddedTorrentInfoHash(nextHash);
+                  }
                   setProgressMessage('Compte bloqué, relance avec un autre compte…');
-                } else if (attempts === 0 || attempts === 2) {
+                } else if (attempts === 0) {
                   setPlayStatus('error');
                   setErrorMessage(TRACKER_RATIO_BLOCKED_MESSAGE);
                   addNotification('error', TRACKER_RATIO_BLOCKED_MESSAGE);
