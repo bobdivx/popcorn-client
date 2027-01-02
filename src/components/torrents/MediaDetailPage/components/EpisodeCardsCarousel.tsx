@@ -118,9 +118,9 @@ export function EpisodeCardsCarousel({
             const interactive =
               it.isAvailable || it.isDownloaded || it.isDownloading || it.isSelected;
             // Play si téléchargé ; Download si dispo non local ; rien si indispo / downloading
-            const showPlay = !it.isDownloading && !!it.isDownloaded;
-            const showDownloadHint =
-              !it.isDownloading && !it.isDownloaded && !!it.isAvailable;
+            // Épisode pas encore téléchargé mais disponible : action Lire (télécharge puis lit).
+            const showPlay = !it.isDownloading && (!!it.isDownloaded || !!it.isAvailable);
+            const showDownloadHint = false;
 
             return (
               <button

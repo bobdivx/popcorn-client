@@ -482,7 +482,7 @@ export function SeriesEpisodesSection({
                     seedCount,
                     leechCount,
                     resumePercent: resumePercent ?? undefined,
-                    canResume: (isSelected && hasSavedPosition && !watched) || resumePercent != null,
+                    canResume: finalIsDownloaded && ((isSelected && hasSavedPosition && !watched) || resumePercent != null),
                   isSelected,
                   onSelect: () => onSelectEpisode(ep.id),
                   isTV,

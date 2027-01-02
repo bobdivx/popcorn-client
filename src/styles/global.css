@@ -2524,3 +2524,11 @@ form button[type="submit"]:focus-visible,
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
 }
 
+
+/* Téléphone : les messages restent en haut, visibles, au-dessus de la barre du bas. */
+@media (max-width: 767px) {
+  .pop-toast-stack {
+    top: calc(0.75rem + var(--safe-area-inset-top));
+    bottom: auto !important;
+  }
+}

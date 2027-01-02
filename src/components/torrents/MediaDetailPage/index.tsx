@@ -24,6 +24,7 @@ import {
 import { useDebug } from './hooks/useDebug';
 import { useNotifications } from './hooks/useNotifications';
 import { episodePlayMatchState, findSeriesEpisodeId } from './utils/episodePlayIntent';
+import { readableDownloadError } from './utils/readableDownloadError';
 import { VideoPlayerWrapper } from './components/VideoPlayerWrapper';
 import { MediaDetailActionButtons } from './components/MediaDetailActionButtons';
 import { TorrentInfo } from './components/TorrentInfo';
@@ -1221,6 +1222,23 @@ export default function MediaDetailPage({
             scheduleUpdateOnlyFilesWithRetry(infoHash, fileIndex);
           }
         } else if (externalLink) {
+          const knownHash = String(torrent.infoHash || '').toLowerCase();
+          let reusedExisting = false;
+          if (/^[a-f0-9]{40}$/.test(knownHash)) {
+            try {
+              const existing = await clientApi.getTorrent(knownHash);
+              if (existing) {
+                infoHash = knownHash;
+                reusedExisting = true;
+                await clientApi.updateOnlyFiles(knownHash, [fileIndex]).catch(() => {
+                  scheduleUpdateOnlyFilesWithRetry(knownHash, fileIndex);
+                });
+              }
+            } catch {
+              reusedExisting = false;
+            }
+          }
+          if (!reusedExisting) {
           const baseUrl = serverApi.getServerUrl();
           const token = serverApi.getAccessToken();
           const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
@@ -1261,6 +1279,7 @@ export default function MediaDetailPage({
               clientApi.bindDownloadToMedia(infoHash, torrent.tmdbId, torrent.tmdbType).catch(() => {});
             }
             scheduleUpdateOnlyFilesWithRetry(infoHash, fileIndex);
+          }
           }
         } else {
           const existing = String(torrent.infoHash || '').toLowerCase();
@@ -1313,6 +1332,23 @@ export default function MediaDetailPage({
           infoHash = result?.info_hash ?? '';
           if (infoHash) scheduleUpdateOnlyFilesWithRetry(infoHash, fileIndex);
         } else if (externalLink) {
+          const knownHash = String(torrent.infoHash || '').toLowerCase();
+          let reusedExisting = false;
+          if (/^[a-f0-9]{40}$/.test(knownHash)) {
+            try {
+              const existingTorrent = await clientApi.getTorrent(knownHash);
+              if (existingTorrent) {
+                infoHash = knownHash;
+                reusedExisting = true;
+                await clientApi.updateOnlyFiles(knownHash, [fileIndex]).catch(() => {
+                  scheduleUpdateOnlyFilesWithRetry(knownHash, fileIndex);
+                });
+              }
+            } catch {
+              reusedExisting = false;
+            }
+          }
+          if (!reusedExisting) {
           const baseUrl = serverApi.getServerUrl();
           const token = serverApi.getAccessToken();
           const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
@@ -1347,6 +1383,7 @@ export default function MediaDetailPage({
           const result = await clientApi.addTorrentFile(file, true, undefined, undefined, [fileIndex], buildIndexerOrigin(torrent));
           infoHash = result?.info_hash ?? '';
           if (infoHash) scheduleUpdateOnlyFilesWithRetry(infoHash, fileIndex);
+          }
         } else {
           const existing = String(torrent.infoHash || '').toLowerCase();
           if (existing.length === 40 && /^[a-f0-9]+$/.test(existing)) {
@@ -1392,9 +1429,10 @@ export default function MediaDetailPage({
           waitForFiles();
         }
       } catch (e) {
-        setPlayStatus('idle');
-        setErrorMessage(e instanceof Error ? e.message : 'Erreur');
-        addNotification('error', (e instanceof Error ? e.message : 'Erreur') + '');
+        setPlayStatus('error');
+        const message = readableDownloadError(e);
+        setErrorMessage(message);
+        addNotification('error', message);
       }
     },
     [activeTorrent, setPlayStatus, setProgressMessage, setErrorMessage, addNotification, loadVideoFiles, setVideoFiles, setSelectedFile, setIsPlaying, setShowInfo, stopProgressPolling]
@@ -4093,6 +4131,16 @@ export default function MediaDetailPage({
           {/* Carousel épisodes : hors du bloc immersif BA (visible, pointer-events OK, pas aria-hidden). */}
           {seriesEpisodes?.seasons?.length ? (
             <div className="px-3 sm:px-4 md:px-6 lg:px-16 relative z-20 mt-10 pb-[max(7rem,calc(2rem+env(safe-area-inset-bottom,0px)))] sm:pb-[max(9rem,calc(2.5rem+env(safe-area-inset-bottom,0px)))] md:pb-[max(10rem,calc(3rem+env(safe-area-inset-bottom,0px)))]">
+              {errorMessage && !isPlaying ? (
+                <div role="alert" className="mb-3 rounded-xl border border-red-400/40 bg-red-500/15 px-4 py-3 text-sm text-red-50">
+                  {readableDownloadError(errorMessage)}
+                </div>
+              ) : null}
+              {(playStatus === 'adding' || playStatus === 'downloading' || playStatus === 'starting') && !isPlaying ? (
+                <div role="status" className="mb-3 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white">
+                  {progressMessage || "Préparation de l'épisode…"}
+                </div>
+              ) : null}
               <div className="ed-episodes-panel overflow-hidden border border-white/10">
                 <EpisodesArea
                   seriesEpisodes={seriesEpisodes}
@@ -4119,7 +4167,7 @@ export default function MediaDetailPage({
                   selectedPackEpisodeKey={selectedPackEpisodeKey}
                   onSelectPackEpisodeKey={onSelectPackEpisodeKey}
                   isTV={isTV}
-                  isDownloading={playStatus === 'downloading' || playStatus === 'starting'}
+                  isDownloading={playStatus === 'downloading' || playStatus === 'starting' || playStatus === 'adding'}
                   downloadProgress={torrentStats?.progress != null ? torrentStats.progress * 100 : undefined}
                   statusMessage={progressMessage}
                 />
