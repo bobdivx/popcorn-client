@@ -163,54 +163,106 @@ export function recentDownloadKeys(items: ContentItem[]): Set<string> {
   return new Set(items.map(contentItemKey));
 }
 
+/**
+ * Genres TMDB : alias (anglais, français, variantes) vers une clé canonique anglaise.
+ * Les séries TV utilisent des genres combinés TMDB (« Sci-Fi & Fantasy » 10765,
+ * « Action & Adventure » 10759, « War & Politics » 10768) qui n'existent pas côté films.
+ */
+const GENRE_ALIASES: Record<string, string> = {
+  action: 'Action',
+  adventure: 'Adventure',
+  aventure: 'Adventure',
+  animation: 'Animation',
+  comedy: 'Comedy',
+  comedie: 'Comedy',
+  crime: 'Crime',
+  documentary: 'Documentary',
+  documentaire: 'Documentary',
+  drama: 'Drama',
+  drame: 'Drama',
+  family: 'Family',
+  famille: 'Family',
+  familial: 'Family',
+  fantasy: 'Fantasy',
+  fantastique: 'Fantasy',
+  history: 'History',
+  histoire: 'History',
+  horror: 'Horror',
+  horreur: 'Horror',
+  music: 'Music',
+  musique: 'Music',
+  mystery: 'Mystery',
+  mystere: 'Mystery',
+  romance: 'Romance',
+  'science fiction': 'Science Fiction',
+  'science-fiction': 'Science Fiction',
+  'sci-fi': 'Science Fiction',
+  'tv movie': 'TV Movie',
+  telefilm: 'TV Movie',
+  thriller: 'Thriller',
+  war: 'War',
+  guerre: 'War',
+  western: 'Western',
+  kids: 'Kids',
+  jeunesse: 'Kids',
+  enfants: 'Kids',
+  reality: 'Reality',
+  'tele-realite': 'Reality',
+  soap: 'Soap',
+  talk: 'Talk',
+  news: 'News',
+  informations: 'News',
+  actualites: 'News',
+};
+
+/** Genres combinés TV → genres canoniques équivalents (un titre compte dans chacun). */
+const GENRE_COMPOUND_ALIASES: Record<string, string[]> = {
+  'sci-fi & fantasy': ['Science Fiction', 'Fantasy'],
+  'sci fi & fantasy': ['Science Fiction', 'Fantasy'],
+  'science fiction & fantasy': ['Science Fiction', 'Fantasy'],
+  'science-fiction & fantastique': ['Science Fiction', 'Fantasy'],
+  'science-fiction et fantastique': ['Science Fiction', 'Fantasy'],
+  'science fiction & fantastique': ['Science Fiction', 'Fantasy'],
+  'action & adventure': ['Action', 'Adventure'],
+  'action et aventure': ['Action', 'Adventure'],
+  'action & aventure': ['Action', 'Adventure'],
+  'war & politics': ['War'],
+  'guerre & politique': ['War'],
+  'guerre et politique': ['War'],
+};
+
+function normalizeGenreLabel(genre: string): string {
+  return genre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2010-\u2015]/g, '-')
+    .replace(/\s*&\s*/g, ' & ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** Clés canoniques d'un genre (plusieurs pour un genre combiné TV). */
+export function genreKeys(genre: string): string[] {
+  const raw = normalizeGenreLabel(genre);
+  if (!raw) return [];
+  const compound = GENRE_COMPOUND_ALIASES[raw];
+  if (compound) return [...compound];
+  const single = GENRE_ALIASES[raw];
+  if (single) return [single];
+  return [genre.trim()];
+}
+
 /** Clé stable (anglais TMDB) pour regrouper « Drame » et « Drama ». */
 export function genreKey(genre: string): string {
-  const raw = genre.trim().toLowerCase();
-  if (!raw) return '';
-  const table: Record<string, string> = {
-    action: 'Action',
-    adventure: 'Adventure',
-    aventure: 'Adventure',
-    animation: 'Animation',
-    comedy: 'Comedy',
-    comédie: 'Comedy',
-    comedie: 'Comedy',
-    crime: 'Crime',
-    documentary: 'Documentary',
-    documentaire: 'Documentary',
-    drama: 'Drama',
-    drame: 'Drama',
-    family: 'Family',
-    famille: 'Family',
-    fantasy: 'Fantasy',
-    fantastique: 'Fantasy',
-    history: 'History',
-    histoire: 'History',
-    horror: 'Horror',
-    horreur: 'Horror',
-    music: 'Music',
-    musique: 'Music',
-    mystery: 'Mystery',
-    mystère: 'Mystery',
-    mystere: 'Mystery',
-    romance: 'Romance',
-    'science fiction': 'Science Fiction',
-    'science-fiction': 'Science Fiction',
-    'tv movie': 'TV Movie',
-    téléfilm: 'TV Movie',
-    telefilm: 'TV Movie',
-    thriller: 'Thriller',
-    war: 'War',
-    guerre: 'War',
-    western: 'Western',
-  };
-  return table[raw] ?? genre.trim();
+  return genreKeys(genre)[0] ?? '';
 }
 
 export function itemInGenre(item: ContentItem, genre: string | null): boolean {
   if (!genre) return true;
-  const want = genreKey(genre);
-  return (item.genres ?? []).some((g) => genreKey(g) === want);
+  const wanted = new Set(genreKeys(genre));
+  if (wanted.size === 0) return true;
+  return (item.genres ?? []).some((g) => genreKeys(g).some((key) => wanted.has(key)));
 }
 
 export interface GenreCount {
@@ -259,8 +311,9 @@ export function postersByGenre(items: ContentItem[]): Record<string, string> {
     const img = item.poster || item.backdrop;
     if (!img) continue;
     for (const genre of item.genres ?? []) {
-      const key = genreKey(genre);
-      if (key && !map[key]) map[key] = img;
+      for (const key of genreKeys(genre)) {
+        if (key && !map[key]) map[key] = img;
+      }
     }
   }
   return map;
@@ -272,10 +325,11 @@ export function topGenres(items: ContentItem[]): GenreCount[] {
   for (const item of uniqueByMedia(items)) {
     const seen = new Set<string>();
     for (const genre of item.genres ?? []) {
-      const key = genreKey(genre);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+      for (const key of genreKeys(genre)) {
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
     }
   }
   const all = [...counts.entries()]

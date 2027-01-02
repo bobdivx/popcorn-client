@@ -22,6 +22,12 @@ const genreMapping: Record<string, { fr: string; en: string }> = {
   'Thriller': { fr: 'Thriller', en: 'Thriller' },
   'War': { fr: 'Guerre', en: 'War' },
   'Western': { fr: 'Western', en: 'Western' },
+  // Genres propres aux séries TV (TMDB TV)
+  'Kids': { fr: 'Jeunesse', en: 'Kids' },
+  'Reality': { fr: 'Télé-réalité', en: 'Reality' },
+  'Soap': { fr: 'Soap', en: 'Soap' },
+  'Talk': { fr: 'Talk-show', en: 'Talk' },
+  'News': { fr: 'Actualités', en: 'News' },
 };
 
 /** Genres TMDB connus, dans un ordre stable. */

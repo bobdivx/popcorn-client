@@ -1080,8 +1080,44 @@ export default function TVNavigationProvider() {
       return carousel;
     };
 
-    const pageActionFocusable = (action: HTMLElement): HTMLElement | null =>
-      action.querySelector<HTMLElement>('button:not([disabled]), a[href], [data-focusable]');
+    const pageActionFocusable = (action: HTMLElement): HTMLElement | null => {
+      // Le marqueur peut être posé sur le contrôle lui-même (bouton Genres, champ de recherche Demandes)
+      // ou sur un conteneur (bascule Catalogue / Bibliothèque).
+      if (
+        action.matches('button:not([disabled]), a[href], input:not([disabled]), [data-focusable]') &&
+        action.getAttribute('tabindex') !== '-1' &&
+        !action.closest('[data-tv-nav-skip]')
+      ) {
+        return action;
+      }
+      return action.querySelector<HTMLElement>('button:not([disabled]), a[href], [data-focusable]');
+    };
+
+    /** Premier élément focusable d'une liste [data-tv-list] située après `from` dans le DOM (grille d'un genre…). */
+    const firstListFocusableAfter = (from: HTMLElement): HTMLElement | null => {
+      const lists = document.querySelectorAll<HTMLElement>(LIST_SELECTOR);
+      for (const list of lists) {
+        if (list.closest('[role="dialog"]')) continue;
+        if (!(from.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        const first = list.querySelector<HTMLElement>(
+          '[data-tv-list-item] [data-focusable], [data-tv-list-item] button:not([disabled]), [data-tv-list-item] a[href]'
+        );
+        if (first && isNavigableTarget(first)) return first;
+      }
+      return null;
+    };
+
+    /** Action de page (bouton Genres…) située avant `from`, la plus proche dans le DOM. */
+    const pageActionBefore = (from: HTMLElement): HTMLElement | null => {
+      const actions = Array.from(document.querySelectorAll<HTMLElement>('[data-tv-page-action]'));
+      let best: HTMLElement | null = null;
+      for (const action of actions) {
+        if (action.closest('[role="dialog"], [data-browse-row], [data-carousel]')) continue;
+        if (!(from.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_PRECEDING)) continue;
+        if (!best || (best.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING)) best = action;
+      }
+      return best ? pageActionFocusable(best) : null;
+    };
 
     /** Action de page située strictement entre `from` et `toward` dans l'ordre du DOM. */
     const pageActionBetween = (
@@ -1347,7 +1383,11 @@ export default function TVNavigationProvider() {
       if (inAction && !row) {
         if (direction === 'down') {
           const next = rows.find((r) => current.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null;
-          if (!next) return { kind: 'stop' };
+          if (!next) {
+            // Pas de carrousel dessous (ex. genre sélectionné sans rangée perso) : grille [data-tv-list].
+            const grid = firstListFocusableAfter(current);
+            return grid ? { kind: 'target', el: grid } : { kind: 'stop' };
+          }
           const items = rowItems(next);
           const el = items[0] ? focusOfRowItem(items[0]) : null;
           return el ? { kind: 'target', el } : { kind: 'stop' };
@@ -1396,6 +1436,10 @@ export default function TVNavigationProvider() {
             if (first) return { kind: 'target', el: first };
           }
         }
+        if (direction === 'up') {
+          const action = pageActionBefore(current);
+          if (action) return { kind: 'target', el: action };
+        }
         return { kind: 'stop' };
       }
 
@@ -1433,9 +1477,10 @@ export default function TVNavigationProvider() {
               const page = list.closest('[data-page]') ?? list.parentElement;
               const header = page?.querySelector<HTMLElement>(LIST_HEADER_SELECTOR);
               if (header) {
-                const inAction = header.querySelector<HTMLElement>(
-                  '[data-tv-page-action] button:not([disabled]), [data-tv-page-action] [data-focusable]'
-                );
+                const actionEl = header.matches('[data-tv-page-action]')
+                  ? header
+                  : header.querySelector<HTMLElement>('[data-tv-page-action]');
+                const inAction = actionEl ? pageActionFocusable(actionEl) : null;
                 const headerEls = inAction ? [inAction] : getFocusableElements(header);
                 const target = headerEls[headerEls.length - 1];
                 if (target) {
@@ -1456,6 +1501,18 @@ export default function TVNavigationProvider() {
               const el = items.length > 0 ? focusOfRowItem(items[Math.min(slot, items.length - 1)]) : null;
               if (el) {
                 focusElement(el);
+                return true;
+              }
+            }
+          }
+          if (direction === 'up') {
+            // Aucune rangée au-dessus (ex. grille d'un genre) : remonter au bouton Genres / action de page.
+            const items = Array.from(list.querySelectorAll<HTMLElement>(LIST_ITEM_SELECTOR));
+            const itemIdx = items.indexOf(listItem);
+            if (itemIdx >= 0 && itemIdx < getListColumnCount(list)) {
+              const action = pageActionBefore(list);
+              if (action && isNavigableTarget(action)) {
+                focusElement(action);
                 return true;
               }
             }
