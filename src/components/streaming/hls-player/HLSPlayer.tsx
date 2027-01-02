@@ -120,6 +120,111 @@ export default function HLSPlayer({
     setHlsDuration(undefined);
   }, [infoHash, filePath]);
 
+  // Reprise automatique : résoudre la position AVANT de charger la source HLS.
+  // Sinon le lecteur démarre à 0, attend le buffer, puis recharge avec seek= (écran noir + double FFmpeg).
+  const explicitResume =
+    typeof initialSeekSeconds === 'number' &&
+    Number.isFinite(initialSeekSeconds) &&
+    initialSeekSeconds > 5;
+  const resumeLookupKey = [
+    startFromBeginning ? '1' : '0',
+    explicitResume ? '1' : '0',
+    src ?? '',
+    filePath ?? '',
+    infoHash ?? '',
+    String(seriesSeason ?? ''),
+    String(seriesEpisode ?? ''),
+    String(initialSeekSeconds ?? ''),
+  ].join('|');
+  type ResumeLookup =
+    | { key: string; status: 'pending' }
+    | { key: string; status: 'resolved'; seconds: number | null }
+    | { key: string; status: 'timeout' };
+  const [resumeLookup, setResumeLookup] = useState<ResumeLookup | null>(null);
+  const lookupForKey = resumeLookup?.key === resumeLookupKey ? resumeLookup : null;
+  const needsResumeLookup = !startFromBeginning && !explicitResume;
+  useEffect(() => {
+    if (!needsResumeLookup) {
+      setResumeLookup({ key: resumeLookupKey, status: 'resolved', seconds: null });
+      return;
+    }
+    let cancelled = false;
+    setResumeLookup({ key: resumeLookupKey, status: 'pending' });
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setResumeLookup((prev) =>
+        prev?.key === resumeLookupKey && prev.status === 'pending'
+          ? { key: resumeLookupKey, status: 'timeout' }
+          : prev,
+      );
+    }, 4000);
+    void resolveResumeSeconds({
+      torrentId,
+      tmdbId,
+      tmdbType,
+      season: seriesSeason ?? null,
+      episode: seriesEpisode ?? null,
+      deviceId: getOrCreateDeviceId(),
+      preferredSeconds: initialSeekSeconds,
+    })
+      .then((pos) => {
+        if (cancelled) return;
+        const seconds = typeof pos === 'number' && pos > 5 ? pos : null;
+        setResumeLookup((prev) => {
+          // Un timeout a déjà ouvert la source à 0 : ne pas changer la décision de chargement.
+          // La reprise tardive reste gérée après le démarrage.
+          if (prev?.key === resumeLookupKey && prev.status === 'timeout') return prev;
+          return { key: resumeLookupKey, status: 'resolved', seconds };
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setResumeLookup((prev) => {
+          if (prev?.key === resumeLookupKey && prev.status === 'timeout') return prev;
+          return { key: resumeLookupKey, status: 'resolved', seconds: null };
+        });
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeLookupKey]);
+
+  const resumeLookupPending =
+    needsResumeLookup && (lookupForKey == null || lookupForKey.status === 'pending');
+  const streamTorrentSource =
+    useStreamTorrentUrlProp === true || (typeof src === 'string' && src.includes('/api/stream-torrent/'));
+
+  // Décision figée au moment où la source est autorisée à charger.
+  // Un résultat arrivé après le timeout ne doit pas faire croire que la source a démarré au seek.
+  const loadDecisionRef = useRef<{ key: string; seek: number | null } | null>(null);
+  if (!resumeLookupPending) {
+    if (!loadDecisionRef.current || loadDecisionRef.current.key !== resumeLookupKey) {
+      let seek: number | null = null;
+      if (explicitResume && typeof initialSeekSeconds === 'number') {
+        seek = initialSeekSeconds;
+      } else if (
+        !streamTorrentSource &&
+        lookupForKey?.status === 'resolved' &&
+        typeof lookupForKey.seconds === 'number' &&
+        lookupForKey.seconds > 5
+      ) {
+        seek = lookupForKey.seconds;
+      }
+      loadDecisionRef.current = { key: resumeLookupKey, seek };
+    }
+  } else if (loadDecisionRef.current?.key !== resumeLookupKey) {
+    loadDecisionRef.current = null;
+  }
+  const effectiveInitialSeekSeconds =
+    loadDecisionRef.current?.key === resumeLookupKey
+      ? loadDecisionRef.current.seek
+      : explicitResume
+        ? initialSeekSeconds
+        : null;
+  const playerFilePath = resumeLookupPending && !streamTorrentSource ? undefined : filePath;
+
   const { videoRef, hlsRef, isLoading, playbackStarted, pendingSeekPosition, error, hlsLoaded, loadingStatusMessage, stopBuffer, reloadWithSeek } = useHlsPlayer({
     src,
     infoHash,
@@ -127,14 +232,14 @@ export default function HLSPlayer({
     audioIndex: audioIndex ?? 0,
     fileName,
     torrentId,
-    filePath,
+    filePath: playerFilePath,
     tmdbId,
     tmdbType,
     seriesSeason,
     seriesEpisode,
     variantId,
     startFromBeginning,
-    initialSeekSeconds,
+    initialSeekSeconds: effectiveInitialSeekSeconds,
     onError,
     onLoadingChange,
     canAutoPlay: () => canAutoPlayRef.current ? canAutoPlayRef.current() : true,
@@ -447,11 +552,11 @@ export default function HLSPlayer({
     tvResumeTargetRef.current = null;
     const directResumed =
       !startFromBeginning &&
-      typeof initialSeekSeconds === 'number' &&
-      Number.isFinite(initialSeekSeconds) &&
-      initialSeekSeconds > 5;
+      typeof effectiveInitialSeekSeconds === 'number' &&
+      Number.isFinite(effectiveInitialSeekSeconds) &&
+      effectiveInitialSeekSeconds > 5;
     tvResumeAppliedRef.current = directResumed;
-    setTvResumedAt(directResumed ? Math.floor(initialSeekSeconds!) : null);
+    setTvResumedAt(directResumed ? Math.floor(effectiveInitialSeekSeconds!) : null);
     if (startFromBeginning || directResumed) return;
     let cancelled = false;
     void resolveResumeSeconds({
